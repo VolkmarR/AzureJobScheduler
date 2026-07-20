@@ -39,9 +39,9 @@ Service Bus entities and messages do not survive emulator container recreation. 
 
 ```powershell
 dotnet tool restore
-dotnet restore AzureJobScheduler.slnx
-dotnet build AzureJobScheduler.slnx --no-restore
-dotnet test AzureJobScheduler.slnx --no-build
+dotnet restore AzureJobScheduler.sln
+dotnet build AzureJobScheduler.sln --no-restore
+dotnet test AzureJobScheduler.sln --no-build
 ```
 
 Create a new migration with the repository-pinned EF tool:

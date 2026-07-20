@@ -1,0 +1,48 @@
+@page
+@model AzureJobScheduler.Web.Pages.Executions.IndexModel
+@{
+    ViewData["Title"] = "Executions";
+}
+
+<div class="mb-4">
+    <h1 class="mb-1">Job executions</h1>
+    <p class="text-muted mb-0">All recorded trigger deliveries, newest first. Times are UTC.</p>
+</div>
+
+@if (Model.Executions.Count == 0)
+{
+    <div class="alert alert-info">No jobs have executed yet.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+            <tr><th>Job</th><th>Scheduled (UTC)</th><th>Executed (UTC)</th><th>Delay</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var execution in Model.Executions)
+            {
+                <tr>
+                    <td>
+                        @execution.JobName
+                        @if (execution.IsJobDeleted)
+                        {
+                            <span class="badge text-bg-secondary ms-1">Deleted</span>
+                        }
+                    </td>
+                    <td><time datetime="@execution.ScheduledForUtc.ToString("O")">@execution.ScheduledForUtc.ToString("yyyy-MM-dd HH:mm:ss")</time></td>
+                    <td><time datetime="@execution.ExecutedAtUtc.ToString("O")">@execution.ExecutedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</time></td>
+                    <td>@FormatDelay(execution.Delay)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@functions {
+    private static string FormatDelay(TimeSpan delay) => delay.TotalSeconds < 1
+        ? $"{delay.TotalMilliseconds:0} ms"
+        : $"{delay.TotalSeconds:0.###} s";
+}

@@ -1,8 +1,10 @@
 using AzureJobScheduler.Web.Contracts;
 using AzureJobScheduler.Web.Data;
 using AzureJobScheduler.Web.Services;
+using AzureJobScheduler.Web.Scheduling;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AzureJobScheduler.Tests;
 
@@ -13,6 +15,7 @@ public sealed class JobServiceTests : IAsyncDisposable
     private SchedulerDbContext dbContext = null!;
     private JobService service = null!;
     private TestTimeProvider timeProvider = null!;
+    private TestJobMessageScheduler messageScheduler = null!;
 
     private async Task InitializeAsync()
     {
@@ -21,7 +24,13 @@ public sealed class JobServiceTests : IAsyncDisposable
             new DbContextOptionsBuilder<SchedulerDbContext>().UseSqlite(connection).Options);
         await dbContext.Database.EnsureCreatedAsync();
         timeProvider = new TestTimeProvider(Now);
-        service = new JobService(dbContext, timeProvider);
+        messageScheduler = new TestJobMessageScheduler();
+        var schedulingService = new JobSchedulingService(
+            dbContext,
+            messageScheduler,
+            timeProvider,
+            NullLogger<JobSchedulingService>.Instance);
+        service = new JobService(dbContext, timeProvider, schedulingService);
     }
 
     [Fact]
@@ -35,8 +44,10 @@ public sealed class JobServiceTests : IAsyncDisposable
         Assert.Equal("Daily cleanup", created.Name);
         Assert.Equal("DAILY CLEANUP", entity.NormalizedName);
         Assert.Equal(Now.UtcDateTime.AddMinutes(15), created.NextRunAtUtc);
-        Assert.True(created.IsSchedulingPending);
+        Assert.False(created.IsSchedulingPending);
         Assert.Equal(1, entity.ScheduleVersion);
+        var scheduled = Assert.Single(messageScheduler.Scheduled);
+        Assert.Equal(created.NextRunAtUtc, scheduled.EnqueueAtUtc);
     }
 
     [Theory]
@@ -79,6 +90,20 @@ public sealed class JobServiceTests : IAsyncDisposable
         Assert.NotNull(updated);
         Assert.Equal(2, entity.ScheduleVersion);
         Assert.Equal(timeProvider.UtcNow.UtcDateTime.AddMinutes(20), updated.NextRunAtUtc);
+        Assert.Single(messageScheduler.Cancelled);
+        Assert.Equal(2, messageScheduler.Scheduled.Count);
+    }
+
+    [Fact]
+    public async Task Broker_failure_keeps_created_job_pending()
+    {
+        await InitializeAsync();
+        messageScheduler.FailScheduling = true;
+
+        var created = await service.CreateJobAsync(new JobInput("Pending job", 5));
+
+        Assert.True(created.IsSchedulingPending);
+        Assert.Null((await dbContext.Jobs.SingleAsync()).ScheduledMessageSequenceNumber);
     }
 
     public async ValueTask DisposeAsync()

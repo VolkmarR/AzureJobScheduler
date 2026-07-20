@@ -28,6 +28,15 @@ dotnet run --project src/AzureJobScheduler.Web
 
 Open the HTTPS or HTTP URL printed by `dotnet run`. The root redirects to `/Jobs`; execution history is at `/Executions`.
 
+### OpenTelemetry and Aspire Dashboard
+
+The application exports structured logs and distributed traces to a locally running Aspire Dashboard. Traces include incoming ASP.NET Core requests, EF Core/SQLite commands, and Azure Service Bus send, receive, and processing operations.
+
+- Dashboard UI: `http://localhost:18888`
+- OTLP/gRPC receiver used by the application: `http://localhost:4317`
+
+Port `18888` is only the dashboard UI; it is not the telemetry ingestion endpoint. The standalone Aspire Dashboard normally maps host port `4317` to container port `18889` for OTLP/gRPC.
+
 Stop the infrastructure with:
 
 ```powershell
@@ -84,8 +93,11 @@ Names are trimmed and must be unique among active jobs without regard to case. N
 - SQLite: `App_Data/jobs.db`, resolved beneath the web project content root
 - Service Bus: the emulator connection on `localhost:5672`
 - Queue: `scheduled-jobs`
+- OpenTelemetry: enabled, service name `AzureJobScheduler.Web`, exporting to `http://localhost:4317`
 
 Set `ServiceBus:Enabled=false` to run the site without a broker. CRUD remains available and jobs appear as pending. With Service Bus enabled, broker operations use short retries so an unavailable emulator does not permanently fail database changes.
+
+Set `OpenTelemetry:Enabled=false` to disable telemetry export, or change `OpenTelemetry:OtlpEndpoint` when the Aspire Dashboard collector is exposed on a different port. `OpenTelemetry:ServiceName` controls the application name shown in the dashboard.
 
 For an Azure namespace, replace `ServiceBus:ConnectionString` and provision the configured queue. The emulator stack is for development and testing only.
 

@@ -1,6 +1,8 @@
 using AzureJobScheduler.Web.Data;
 using AzureJobScheduler.Web.Endpoints;
 using AzureJobScheduler.Web.Services;
+using AzureJobScheduler.Web.Scheduling;
+using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,6 +24,25 @@ builder.Services.AddDbContext<SchedulerDbContext>(options =>
     options.UseSqlite(schedulerConnectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IJobService, JobService>();
+builder.Services.AddScoped<IJobSchedulingService, JobSchedulingService>();
+builder.Services.AddScoped<JobTriggerHandler>();
+
+var serviceBusOptions = builder.Configuration.GetSection("ServiceBus").Get<ServiceBusOptions>()
+    ?? throw new InvalidOperationException("ServiceBus configuration is missing.");
+builder.Services.AddSingleton(serviceBusOptions);
+if (serviceBusOptions.Enabled)
+{
+    builder.Services.AddSingleton(_ => new ServiceBusClient(serviceBusOptions.ConnectionString));
+    builder.Services.AddSingleton(serviceProvider =>
+        serviceProvider.GetRequiredService<ServiceBusClient>().CreateSender(serviceBusOptions.QueueName));
+    builder.Services.AddSingleton<IJobMessageScheduler, AzureServiceBusJobMessageScheduler>();
+    builder.Services.AddHostedService<JobProcessorHostedService>();
+    builder.Services.AddHostedService<JobScheduleRecoveryService>();
+}
+else
+{
+    builder.Services.AddSingleton<IJobMessageScheduler, UnavailableJobMessageScheduler>();
+}
 
 var app = builder.Build();
 

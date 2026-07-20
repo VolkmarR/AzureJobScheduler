@@ -1,11 +1,15 @@
 using AzureJobScheduler.Web.Contracts;
 using AzureJobScheduler.Web.Data;
 using AzureJobScheduler.Web.Models;
+using AzureJobScheduler.Web.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace AzureJobScheduler.Web.Services;
 
-public sealed class JobService(SchedulerDbContext dbContext, TimeProvider timeProvider) : IJobService
+public sealed class JobService(
+    SchedulerDbContext dbContext,
+    TimeProvider timeProvider,
+    IJobSchedulingService schedulingService) : IJobService
 {
     public async Task<IReadOnlyList<JobDto>> ListJobsAsync(CancellationToken cancellationToken = default) =>
         await dbContext.Jobs
@@ -42,6 +46,7 @@ public sealed class JobService(SchedulerDbContext dbContext, TimeProvider timePr
 
         dbContext.Jobs.Add(job);
         await SaveAsync(name, cancellationToken);
+        await schedulingService.ScheduleJobAsync(job.Id, cancellationToken: cancellationToken);
         return ToDto(job);
     }
 
@@ -57,6 +62,7 @@ public sealed class JobService(SchedulerDbContext dbContext, TimeProvider timePr
         }
 
         await EnsureUniqueNameAsync(normalizedName, id, cancellationToken);
+        var oldSequenceNumber = job.ScheduledMessageSequenceNumber;
         var now = timeProvider.GetUtcNow().UtcDateTime;
         job.Name = name;
         job.NormalizedName = normalizedName;
@@ -67,6 +73,8 @@ public sealed class JobService(SchedulerDbContext dbContext, TimeProvider timePr
         job.UpdatedAtUtc = now;
 
         await SaveAsync(name, cancellationToken);
+        await schedulingService.CancelScheduledMessageAsync(oldSequenceNumber, cancellationToken);
+        await schedulingService.ScheduleJobAsync(job.Id, cancellationToken: cancellationToken);
         return ToDto(job);
     }
 
@@ -80,6 +88,7 @@ public sealed class JobService(SchedulerDbContext dbContext, TimeProvider timePr
             return false;
         }
 
+        var oldSequenceNumber = job.ScheduledMessageSequenceNumber;
         var now = timeProvider.GetUtcNow().UtcDateTime;
         job.IsDeleted = true;
         job.ScheduleVersion++;
@@ -87,6 +96,7 @@ public sealed class JobService(SchedulerDbContext dbContext, TimeProvider timePr
         job.UpdatedAtUtc = now;
         job.DeletedAtUtc = now;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await schedulingService.CancelScheduledMessageAsync(oldSequenceNumber, cancellationToken);
         return true;
     }
 

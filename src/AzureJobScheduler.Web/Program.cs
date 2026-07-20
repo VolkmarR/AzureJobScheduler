@@ -32,7 +32,16 @@ var serviceBusOptions = builder.Configuration.GetSection("ServiceBus").Get<Servi
 builder.Services.AddSingleton(serviceBusOptions);
 if (serviceBusOptions.Enabled)
 {
-    builder.Services.AddSingleton(_ => new ServiceBusClient(serviceBusOptions.ConnectionString));
+    builder.Services.AddSingleton(_ => new ServiceBusClient(
+        serviceBusOptions.ConnectionString,
+        new ServiceBusClientOptions
+        {
+            RetryOptions =
+            {
+                MaxRetries = 1,
+                TryTimeout = TimeSpan.FromSeconds(5)
+            }
+        }));
     builder.Services.AddSingleton(serviceProvider =>
         serviceProvider.GetRequiredService<ServiceBusClient>().CreateSender(serviceBusOptions.QueueName));
     builder.Services.AddSingleton<IJobMessageScheduler, AzureServiceBusJobMessageScheduler>();

@@ -50,6 +50,7 @@ public sealed class JobSchedulingService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            job.ScheduledMessageSequenceNumber = null;
             logger.LogWarning(exception, "Could not schedule job {JobId}; recovery will retry it.", jobId);
         }
 

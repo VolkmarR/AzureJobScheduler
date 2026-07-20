@@ -88,6 +88,30 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
         Assert.NotNull((await dbContext.Jobs.SingleAsync()).ScheduledMessageSequenceNumber);
     }
 
+    [Fact]
+    public async Task Execution_history_is_newest_first_and_survives_job_deletion()
+    {
+        await InitializeAsync();
+        var job = await jobService.CreateJobAsync(new JobInput("Historical", 1));
+        var firstTrigger = messageScheduler.Scheduled.Single().Message;
+        timeProvider.UtcNow = Start.AddMinutes(2);
+        await handler.HandleAsync(firstTrigger);
+
+        var secondTrigger = messageScheduler.Scheduled.Last().Message;
+        timeProvider.UtcNow = Start.AddMinutes(4);
+        await handler.HandleAsync(secondTrigger);
+        await jobService.DeleteJobAsync(job.Id);
+
+        var history = await jobService.ListExecutionsAsync();
+        Assert.Equal(2, history.Count);
+        Assert.True(history[0].ExecutedAtUtc > history[1].ExecutedAtUtc);
+        Assert.All(history, execution =>
+        {
+            Assert.Equal("Historical", execution.JobName);
+            Assert.True(execution.IsJobDeleted);
+        });
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (dbContext is not null)

@@ -41,4 +41,13 @@ public sealed class RazorPageTests(JobApiFactory factory) : IClassFixture<JobApi
         Assert.Contains(name, deleteHtml);
         Assert.Contains("Existing execution history will be retained", deleteHtml);
     }
+
+    [Fact]
+    public async Task Execution_dashboard_renders_empty_state()
+    {
+        using var client = factory.CreateClient();
+        var html = await (await client.GetAsync("/Executions")).Content.ReadAsStringAsync();
+        Assert.Contains("Job executions", html);
+        Assert.Contains("No jobs have executed yet", html);
+    }
 }

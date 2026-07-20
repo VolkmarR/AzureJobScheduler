@@ -6,7 +6,7 @@
 
 <div class="mb-4">
     <h1 class="mb-1">Job executions</h1>
-    <p class="text-muted mb-0">All recorded trigger deliveries, newest first. Times are UTC.</p>
+    <p class="text-muted mb-0">All recorded trigger deliveries, newest first. Times are shown in your local timezone.</p>
 </div>
 
 @if (Model.Executions.Count == 0)
@@ -18,7 +18,7 @@ else
     <div class="table-responsive">
         <table class="table table-striped align-middle">
             <thead>
-            <tr><th>Job</th><th>Scheduled (UTC)</th><th>Executed (UTC)</th><th>Delay</th></tr>
+            <tr><th>Job</th><th>Scheduled (local)</th><th>Executed (local)</th><th>Delay</th></tr>
             </thead>
             <tbody>
             @foreach (var execution in Model.Executions)
@@ -31,8 +31,8 @@ else
                             <span class="badge text-bg-secondary ms-1">Deleted</span>
                         }
                     </td>
-                    <td><time datetime="@execution.ScheduledForUtc.ToString("O")">@execution.ScheduledForUtc.ToString("yyyy-MM-dd HH:mm:ss")</time></td>
-                    <td><time datetime="@execution.ExecutedAtUtc.ToString("O")">@execution.ExecutedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</time></td>
+                    <td><time datetime="@execution.ScheduledForUtc.ToString("O")" data-local-time="true">@execution.ScheduledForUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</time></td>
+                    <td><time datetime="@execution.ExecutedAtUtc.ToString("O")" data-local-time="true">@execution.ExecutedAtUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</time></td>
                     <td>@FormatDelay(execution.Delay)</td>
                 </tr>
             }

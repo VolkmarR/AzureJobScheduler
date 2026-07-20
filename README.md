@@ -53,7 +53,7 @@ dotnet tool run dotnet-ef migrations add MigrationName --project src/AzureJobSch
 
 ## Minimal API
 
-All timestamps are UTC.
+API timestamps are UTC. The Razor Pages UI converts them to the browser's local timezone.
 
 | Method | Route | Purpose |
 | --- | --- | --- |

@@ -36,10 +36,13 @@ public sealed class RazorPageTests(JobApiFactory factory) : IClassFixture<JobApi
 
         var editHtml = await (await client.GetAsync($"/Jobs/Edit/{job.Id}")).Content.ReadAsStringAsync();
         var deleteHtml = await (await client.GetAsync($"/Jobs/Delete/{job.Id}")).Content.ReadAsStringAsync();
+        var jobsHtml = await (await client.GetAsync("/Jobs")).Content.ReadAsStringAsync();
 
         Assert.Contains(name, editHtml);
         Assert.Contains(name, deleteHtml);
         Assert.Contains("Existing execution history will be retained", deleteHtml);
+        Assert.Contains("Next run (local)", jobsHtml);
+        Assert.Contains("data-local-time=\"true\"", jobsHtml);
     }
 
     [Fact]

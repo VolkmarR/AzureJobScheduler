@@ -1,4 +1,14 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
-// for details on configuring this project to bundle and minify static web assets.
+const localDateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "medium"
+});
 
-// Write your JavaScript code.
+document.querySelectorAll("time[data-local-time]").forEach(element => {
+    const value = new Date(element.dateTime);
+    if (Number.isNaN(value.getTime())) {
+        return;
+    }
+
+    element.textContent = localDateTimeFormatter.format(value);
+    element.title = `${value.toISOString()} (UTC)`;
+});

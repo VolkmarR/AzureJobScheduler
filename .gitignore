@@ -10,6 +10,8 @@
 *.userosscache
 *.sln.docstates
 *.env
+# This proof of concept intentionally commits only the root Docker environment file.
+!.env
 
 # Local scheduler data
 src/AzureJobScheduler.Web/App_Data/*.db

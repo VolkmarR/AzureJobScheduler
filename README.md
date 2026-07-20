@@ -16,10 +16,11 @@ The database is the durable source of truth. Message schedule versions reject ob
 
 ## Start locally
 
-The official Service Bus emulator requires SQL Server and acceptance of both Microsoft container EULAs. Review `.env.example`; copying it with `ACCEPT_EULA=Y` records that acceptance for local Compose commands.
+The official Service Bus emulator requires SQL Server and acceptance of both Microsoft container EULAs. For proof-of-concept convenience, the repository intentionally commits a root `.env` containing `ACCEPT_EULA=Y` and a dummy local SQL Server password. Running the Compose stack records that EULA acceptance.
+
+The committed password is only for these disposable local containers. Do not reuse it, or commit real credentials, in a shared or production environment. `.env.example` remains available as a template if different local values are needed.
 
 ```powershell
-Copy-Item .env.example .env
 docker compose up -d
 Invoke-RestMethod http://localhost:5300/health
 dotnet run --project src/AzureJobScheduler.Web

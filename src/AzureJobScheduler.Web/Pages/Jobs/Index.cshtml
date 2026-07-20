@@ -1,0 +1,41 @@
+@page
+@model AzureJobScheduler.Web.Pages.Jobs.IndexModel
+@{
+    ViewData["Title"] = "Jobs";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="mb-1">Background jobs</h1>
+        <p class="text-muted mb-0">Recurring work scheduled through Azure Service Bus.</p>
+    </div>
+    <a asp-page="Create" class="btn btn-primary">Add job</a>
+</div>
+
+@if (Model.Jobs.Count == 0)
+{
+    <div class="alert alert-info">No jobs have been configured yet.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead><tr><th>Name</th><th>Schedule</th><th>Next run (UTC)</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var job in Model.Jobs)
+            {
+                <tr>
+                    <td>@job.Name</td>
+                    <td>Every @job.IntervalMinutes minute@(job.IntervalMinutes == 1 ? "" : "s")</td>
+                    <td><time datetime="@job.NextRunAtUtc.ToString("O")">@job.NextRunAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</time></td>
+                    <td><span class="badge @(job.IsSchedulingPending ? "text-bg-warning" : "text-bg-success")">@(job.IsSchedulingPending ? "Pending" : "Scheduled")</span></td>
+                    <td class="text-end text-nowrap">
+                        <a asp-page="Edit" asp-route-id="@job.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                        <a asp-page="Delete" asp-route-id="@job.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

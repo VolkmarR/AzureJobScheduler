@@ -1,0 +1,25 @@
+@page "{id:guid}"
+@model AzureJobScheduler.Web.Pages.Jobs.EditModel
+@{
+    ViewData["Title"] = "Edit job";
+}
+
+<h1>Edit background job</h1>
+<p class="text-muted">Saving starts a fresh interval and invalidates the previous scheduled message.</p>
+<form method="post" class="mt-4" style="max-width: 36rem">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="mb-3">
+        <label asp-for="Input.Name" class="form-label"></label>
+        <input asp-for="Input.Name" class="form-control" autofocus />
+        <span asp-validation-for="Input.Name" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Input.IntervalMinutes" class="form-label"></label>
+        <input asp-for="Input.IntervalMinutes" class="form-control" />
+        <span asp-validation-for="Input.IntervalMinutes" class="text-danger"></span>
+    </div>
+    <button type="submit" class="btn btn-primary">Save changes</button>
+    <a asp-page="Index" class="btn btn-link">Cancel</a>
+</form>
+
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

@@ -1,0 +1,15 @@
+@page "{id:guid}"
+@model AzureJobScheduler.Web.Pages.Jobs.DeleteModel
+@{
+    ViewData["Title"] = "Delete job";
+}
+
+<h1>Delete background job</h1>
+<div class="alert alert-warning mt-4" style="max-width: 42rem">
+    <p>Delete <strong>@Model.Job?.Name</strong>?</p>
+    <p class="mb-0">Its scheduled message will be cancelled when possible. Existing execution history will be retained.</p>
+</div>
+<form method="post">
+    <button type="submit" class="btn btn-danger">Delete job</button>
+    <a asp-page="Index" class="btn btn-link">Cancel</a>
+</form>

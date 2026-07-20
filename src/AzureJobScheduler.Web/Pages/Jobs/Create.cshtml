@@ -1,0 +1,25 @@
+@page
+@model AzureJobScheduler.Web.Pages.Jobs.CreateModel
+@{
+    ViewData["Title"] = "Add job";
+}
+
+<h1>Add background job</h1>
+<p class="text-muted">The first execution will occur after one complete interval.</p>
+<form method="post" class="mt-4" style="max-width: 36rem">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="mb-3">
+        <label asp-for="Input.Name" class="form-label"></label>
+        <input asp-for="Input.Name" class="form-control" autofocus />
+        <span asp-validation-for="Input.Name" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Input.IntervalMinutes" class="form-label"></label>
+        <input asp-for="Input.IntervalMinutes" class="form-control" />
+        <span asp-validation-for="Input.IntervalMinutes" class="text-danger"></span>
+    </div>
+    <button type="submit" class="btn btn-primary">Create job</button>
+    <a asp-page="Index" class="btn btn-link">Cancel</a>
+</form>
+
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

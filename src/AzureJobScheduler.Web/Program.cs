@@ -1,11 +1,13 @@
 using AzureJobScheduler.Web.Data;
 using AzureJobScheduler.Web.Endpoints;
+using AzureJobScheduler.Web.Observability;
 using AzureJobScheduler.Web.Services;
 using AzureJobScheduler.Web.Scheduling;
 using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSchedulerOpenTelemetry();
 
 // Add services to the container.
 builder.Services.AddRazorPages();

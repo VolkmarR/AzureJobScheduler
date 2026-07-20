@@ -63,6 +63,7 @@ public sealed class JobApiFactory : WebApplicationFactory<Program>
         connection.Open();
         builder.UseEnvironment("Testing");
         builder.UseSetting("ServiceBus:Enabled", "false");
+        builder.UseSetting("OpenTelemetry:Enabled", "false");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<SchedulerDbContext>>();

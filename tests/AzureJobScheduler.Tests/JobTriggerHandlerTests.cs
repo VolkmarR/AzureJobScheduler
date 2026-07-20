@@ -112,6 +112,39 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
         });
     }
 
+    [Fact]
+    public async Task Recovery_after_database_reload_preserves_utc_trigger_timestamp()
+    {
+        await InitializeAsync();
+        var job = await jobService.CreateJobAsync(new JobInput("Restart safe", 5));
+        messageScheduler.Scheduled.Clear();
+
+        await dbContext.DisposeAsync();
+        dbContext = new SchedulerDbContext(
+            new DbContextOptionsBuilder<SchedulerDbContext>().UseSqlite(connection).Options);
+        schedulingService = new JobSchedulingService(
+            dbContext,
+            messageScheduler,
+            timeProvider,
+            NullLogger<JobSchedulingService>.Instance);
+        handler = new JobTriggerHandler(dbContext, schedulingService, timeProvider);
+
+        var reloaded = await dbContext.Jobs.SingleAsync(entity => entity.Id == job.Id);
+        Assert.Equal(DateTimeKind.Utc, reloaded.NextRunAtUtc.Kind);
+
+        Assert.True(await schedulingService.ScheduleJobAsync(job.Id, force: true));
+        var trigger = Assert.Single(messageScheduler.Scheduled).Message;
+        Assert.Equal(DateTimeKind.Utc, trigger.ScheduledForUtc.Kind);
+
+        var roundTripped = BinaryData.FromObjectAsJson(trigger).ToObjectFromJson<JobTriggerMessage>();
+        Assert.NotNull(roundTripped);
+        Assert.Equal(DateTimeKind.Utc, roundTripped.ScheduledForUtc.Kind);
+
+        timeProvider.UtcNow = Start.AddMinutes(5);
+        Assert.Equal(JobTriggerResult.Executed, await handler.HandleAsync(roundTripped));
+        Assert.Single(await dbContext.JobExecutions.ToListAsync());
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (dbContext is not null)

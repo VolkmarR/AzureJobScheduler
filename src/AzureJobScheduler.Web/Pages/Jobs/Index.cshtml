@@ -20,14 +20,14 @@ else
 {
     <div class="table-responsive">
         <table class="table table-striped align-middle">
-            <thead><tr><th>Name</th><th>Schedule</th><th>Next run (UTC)</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Schedule</th><th>Next run (local)</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
             <tbody>
             @foreach (var job in Model.Jobs)
             {
                 <tr>
                     <td>@job.Name</td>
                     <td>Every @job.IntervalMinutes minute@(job.IntervalMinutes == 1 ? "" : "s")</td>
-                    <td><time datetime="@job.NextRunAtUtc.ToString("O")">@job.NextRunAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</time></td>
+                    <td><time datetime="@job.NextRunAtUtc.ToString("O")" data-local-time="true">@job.NextRunAtUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</time></td>
                     <td><span class="badge @(job.IsSchedulingPending ? "text-bg-warning" : "text-bg-success")">@(job.IsSchedulingPending ? "Pending" : "Scheduled")</span></td>
                     <td class="text-end text-nowrap">
                         <a asp-page="Edit" asp-route-id="@job.Id" class="btn btn-sm btn-outline-primary">Edit</a>

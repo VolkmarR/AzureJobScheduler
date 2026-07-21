@@ -14,8 +14,13 @@ namespace AzureJobScheduler.Tests;
 public sealed class JobApiTests : IClassFixture<JobApiFactory>
 {
     private readonly HttpClient client;
+    private readonly JobApiFactory factory;
 
-    public JobApiTests(JobApiFactory factory) => client = factory.CreateClient();
+    public JobApiTests(JobApiFactory factory)
+    {
+        this.factory = factory;
+        client = factory.CreateClient();
+    }
 
     [Fact]
     public async Task Crud_endpoints_return_expected_status_codes()
@@ -24,6 +29,12 @@ public sealed class JobApiTests : IClassFixture<JobApiFactory>
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
         var created = await createResponse.Content.ReadFromJsonAsync<JobDto>();
         Assert.NotNull(created);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<SchedulerDbContext>();
+            var entity = await dbContext.Jobs.FindAsync(created.Id);
+            Assert.StartsWith("tickerq:", entity?.ScheduledTriggerId);
+        }
 
         var getResponse = await client.GetAsync($"/api/jobs/{created.Id}");
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
@@ -62,7 +73,7 @@ public sealed class JobApiFactory : WebApplicationFactory<Program>
     {
         connection.Open();
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ServiceBus:Enabled", "false");
+        builder.UseSetting("Scheduling:Provider", "TickerQ");
         builder.UseSetting("OpenTelemetry:Enabled", "false");
         builder.ConfigureServices(services =>
         {

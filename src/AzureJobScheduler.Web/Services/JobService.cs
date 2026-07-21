@@ -62,18 +62,18 @@ public sealed class JobService(
         }
 
         await EnsureUniqueNameAsync(validatedInput.NormalizedName, id, cancellationToken);
-        var oldSequenceNumber = job.ScheduledMessageSequenceNumber;
+        var oldTriggerId = job.ScheduledTriggerId;
         var now = timeProvider.GetUtcNow().UtcDateTime;
         job.Name = validatedInput.Name;
         job.NormalizedName = validatedInput.NormalizedName;
         job.IntervalMinutes = validatedInput.IntervalMinutes;
         job.ScheduleVersion++;
         job.NextRunAtUtc = now.AddMinutes(validatedInput.IntervalMinutes);
-        job.ScheduledMessageSequenceNumber = null;
+        job.ScheduledTriggerId = null;
         job.UpdatedAtUtc = now;
 
         await SaveAsync(validatedInput.Name, cancellationToken);
-        await schedulingService.CancelScheduledMessageAsync(oldSequenceNumber, cancellationToken);
+        await schedulingService.CancelScheduledTriggerAsync(oldTriggerId, cancellationToken);
         await schedulingService.ScheduleJobAsync(job.Id, cancellationToken: cancellationToken);
         return ToDto(job);
     }
@@ -88,15 +88,15 @@ public sealed class JobService(
             return false;
         }
 
-        var oldSequenceNumber = job.ScheduledMessageSequenceNumber;
+        var oldTriggerId = job.ScheduledTriggerId;
         var now = timeProvider.GetUtcNow().UtcDateTime;
         job.IsDeleted = true;
         job.ScheduleVersion++;
-        job.ScheduledMessageSequenceNumber = null;
+        job.ScheduledTriggerId = null;
         job.UpdatedAtUtc = now;
         job.DeletedAtUtc = now;
         await dbContext.SaveChangesAsync(cancellationToken);
-        await schedulingService.CancelScheduledMessageAsync(oldSequenceNumber, cancellationToken);
+        await schedulingService.CancelScheduledTriggerAsync(oldTriggerId, cancellationToken);
         return true;
     }
 
@@ -169,7 +169,7 @@ public sealed class JobService(
         job.Name,
         job.IntervalMinutes,
         job.NextRunAtUtc,
-        job.ScheduledMessageSequenceNumber is null);
+        job.ScheduledTriggerId is null);
 
     private sealed record ValidatedJobInput(
         string Name,

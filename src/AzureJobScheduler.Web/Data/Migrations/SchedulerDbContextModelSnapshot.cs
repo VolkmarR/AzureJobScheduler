@@ -51,8 +51,8 @@ namespace AzureJobScheduler.Web.Data.Migrations
                     b.Property<int>("ScheduleVersion")
                         .HasColumnType("INTEGER");
 
-                    b.Property<long?>("ScheduledMessageSequenceNumber")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("ScheduledTriggerId")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");

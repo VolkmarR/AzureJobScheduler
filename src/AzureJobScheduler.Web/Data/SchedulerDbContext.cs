@@ -24,7 +24,7 @@ public sealed class SchedulerDbContext(DbContextOptions<SchedulerDbContext> opti
             entity.Property(job => job.NormalizedName).HasMaxLength(100).IsRequired();
             entity.HasIndex(job => job.NormalizedName)
                 .IsUnique()
-                .HasFilter("\"IsDeleted\" = 0");
+                .HasFilter("\"IsDeleted\" = FALSE");
             entity.HasMany(job => job.Executions)
                 .WithOne(execution => execution.Job)
                 .HasForeignKey(execution => execution.JobId)

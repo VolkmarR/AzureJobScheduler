@@ -1,35 +1,37 @@
 # Azure Job Scheduler
 
-A local .NET 10 demonstration of recurring job scheduling with selectable Azure Service Bus or TickerQ Core scheduling, Razor Pages, Minimal APIs, EF Core, and SQLite.
+A .NET 10 demonstration of recurring job scheduling with selectable Azure Service Bus or TickerQ Core, Razor Pages, Minimal APIs, EF Core, and PostgreSQL 18.
 
 ## How it works
 
-The web application stores job definitions and execution history in `src/AzureJobScheduler.Web/App_Data/jobs.db`. Creating or editing a job schedules one trigger through the configured provider. The provider invokes the shared in-process handler, which records the execution and schedules the next occurrence.
+PostgreSQL stores job definitions and execution history. Creating or editing a job schedules one trigger through the selected provider. The provider invokes a shared handler, which records execution and schedules the next occurrence.
 
-The database is the durable source of truth. Schedule versions reject obsolete triggers after edits, deletes, or provider changes, and a unique execution index makes duplicate delivery harmless. A recovery worker reschedules pending jobs every 30 seconds and reconstructs schedules on startup. Missed intervals are skipped; the next run is one interval after actual execution. The page header identifies the active scheduler.
+The database is authoritative. Schedule versions reject obsolete triggers after edits, deletes, or provider changes. A unique execution index rejects duplicate delivery. A recovery worker reschedules pending jobs every 30 seconds and at startup. Missed intervals are skipped; the next run is one interval after actual execution. Every page header shows the active scheduler.
 
 ## Prerequisites
 
-- .NET SDK 10.0.302 or a later 10.0 patch
-- Docker Desktop with Linux containers, only when using Azure Service Bus locally
-- At least 2 GB of free memory and 5 GB of disk space for the Service Bus emulator stack
+- .NET SDK 10.0.302 or later 10.0 patch
+- Docker Desktop with Linux containers
+- Port `55432` free for PostgreSQL
+- For local Azure Service Bus: ports `5672` and `5300`, 2 GB free memory, 5 GB disk
 
 ## Start locally
 
+PostgreSQL 18 uses host port `55432`, avoiding the standard local port `5432`.
+
 ### TickerQ Core
 
-TickerQ Core needs no Docker infrastructure. Its schedule store is in memory; SQLite remains authoritative and the application reconstructs schedules after every restart.
-
 ```powershell
+docker compose up -d postgres
 $env:Scheduling__Provider = "TickerQ"
 dotnet run --project src/AzureJobScheduler.Web
 ```
 
+TickerQ Core keeps schedules in memory. PostgreSQL remains authoritative; startup recovery reconstructs schedules after restarts.
+
 ### Azure Service Bus
 
-The official Service Bus emulator requires SQL Server and acceptance of both Microsoft container EULAs. For proof-of-concept convenience, the repository intentionally commits a root `.env` containing `ACCEPT_EULA=Y` and a dummy local SQL Server password. Running the Compose stack records that EULA acceptance.
-
-The committed password is only for these disposable local containers. Do not reuse it, or commit real credentials, in a shared or production environment. `.env.example` remains available as a template if different local values are needed.
+The official emulator requires SQL Server and acceptance of Microsoft container EULAs. The committed `.env` contains `ACCEPT_EULA=Y` and disposable local passwords. Never reuse them outside local development.
 
 ```powershell
 docker compose up -d
@@ -37,24 +39,17 @@ Invoke-RestMethod http://localhost:5300/health
 dotnet run --project src/AzureJobScheduler.Web
 ```
 
-Open the HTTPS or HTTP URL printed by `dotnet run`. The root redirects to `/Jobs`; execution history is at `/Executions`. The navigation header shows either `Scheduler: Azure Service Bus` or `Scheduler: TickerQ Core`.
+Open the URL printed by `dotnet run`. Root redirects to `/Jobs`; history is at `/Executions`.
 
-### OpenTelemetry and Aspire Dashboard
-
-The application exports structured logs and distributed traces to a locally running Aspire Dashboard. Traces include incoming ASP.NET Core requests, EF Core/SQLite commands, and Azure Service Bus send, receive, and processing operations.
-
-- Dashboard UI: `http://localhost:18888`
-- OTLP/gRPC receiver used by the application: `http://localhost:4317`
-
-Port `18888` is only the dashboard UI; it is not the telemetry ingestion endpoint. The standalone Aspire Dashboard normally maps host port `4317` to container port `18889` for OTLP/gRPC.
-
-Stop the infrastructure with:
+Stop containers:
 
 ```powershell
 docker compose down
 ```
 
-Service Bus emulator entities and TickerQ Core's in-memory schedules do not survive their respective infrastructure or application restarts. SQLite job definitions do survive, and the application recreates their schedules on startup.
+PostgreSQL data survives in the `postgres-data` volume. `docker compose down -v` also deletes it.
+
+Old `App_Data/jobs.db` files are left untouched but are not imported automatically. Export/import them separately if their data matters.
 
 ## Build and test
 
@@ -65,60 +60,74 @@ dotnet build AzureJobScheduler.sln --no-restore
 dotnet test AzureJobScheduler.sln --no-build
 ```
 
-Create a new migration with the repository-pinned EF tool:
+Create a migration with the pinned EF tool:
 
 ```powershell
 dotnet tool run dotnet-ef migrations add MigrationName --project src/AzureJobScheduler.Web --startup-project src/AzureJobScheduler.Web --output-dir Data/Migrations
 ```
 
+The application applies migrations at startup. Use a migration bundle or deployment job before app rollout in production.
+
 ## Minimal API
 
-API timestamps are UTC. The Razor Pages UI converts them to the browser's local timezone.
+API timestamps are UTC. Razor Pages converts them to the browser timezone.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/jobs` | List active jobs |
-| `GET` | `/api/jobs/{id}` | Get an active job |
+| `GET` | `/api/jobs/{id}` | Get one active job |
 | `POST` | `/api/jobs` | Create a job |
-| `PUT` | `/api/jobs/{id}` | Replace a job's name and interval |
+| `PUT` | `/api/jobs/{id}` | Replace name and interval |
 | `DELETE` | `/api/jobs/{id}` | Soft-delete a job |
-| `GET` | `/api/job-executions` | List every execution newest first |
-
-Example:
+| `GET` | `/api/job-executions` | List executions newest first |
 
 ```powershell
-$job = Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/jobs `
+$job = Invoke-RestMethod -Method Post -Uri http://localhost:5002/api/jobs `
   -ContentType application/json `
   -Body '{"name":"Cleanup","intervalMinutes":1}'
 
-Invoke-RestMethod http://localhost:5000/api/jobs
-Invoke-RestMethod http://localhost:5000/api/job-executions
+Invoke-RestMethod http://localhost:5002/api/jobs
+Invoke-RestMethod http://localhost:5002/api/job-executions
 ```
 
-Names are trimmed and must be unique among active jobs without regard to case. Names contain 1–100 characters; intervals contain 1–525,600 minutes. Invalid requests use validation problem details, and duplicate names return HTTP 409.
+Names are trimmed and unique among active jobs, ignoring case. Name length: 1–100. Interval: 1–525,600 minutes. Invalid requests return validation problem details; duplicate names return HTTP 409.
 
 ## Configuration
 
-`appsettings.json` contains the local defaults:
+Local defaults in `appsettings.json`:
 
-- SQLite: `App_Data/jobs.db`, resolved beneath the web project content root
-- Scheduling provider: `AzureServiceBus` (the default) or `TickerQ`
-- Service Bus: the emulator connection on `localhost:5672`
-- Queue: `scheduled-jobs`
-- OpenTelemetry: enabled, service name `AzureJobScheduler.Web`, exporting to `http://localhost:4317`
+- PostgreSQL: `localhost:55432`, database `azure_job_scheduler`
+- Scheduler: `AzureServiceBus` or `TickerQ`
+- Service Bus: emulator at `localhost:5672`, queue `scheduled-jobs`
+- OpenTelemetry: OTLP at `http://localhost:4317`
 
-Set `Scheduling:Provider=TickerQ` (or environment variable `Scheduling__Provider=TickerQ`) to run without a broker. Only the selected provider is registered and activated; changing providers requires an application restart. Azure broker operations use short retries so an unavailable emulator does not permanently fail database changes.
+Environment variable examples:
 
-Set `OpenTelemetry:Enabled=false` to disable telemetry export, or change `OpenTelemetry:OtlpEndpoint` when the Aspire Dashboard collector is exposed on a different port. `OpenTelemetry:ServiceName` controls the application name shown in the dashboard.
+```powershell
+$env:ConnectionStrings__SchedulerDatabase = "Host=localhost;Port=55432;Database=azure_job_scheduler;Username=scheduler;Password=..."
+$env:Scheduling__Provider = "TickerQ"
+$env:OpenTelemetry__Enabled = "false"
+```
 
-For an Azure namespace, replace `ServiceBus:ConnectionString` and provision the configured queue. The emulator stack is for development and testing only.
+Only the selected scheduling provider is registered. Switching provider requires restart. Old triggers are harmless because schedule versions reject stale delivery.
+
+## Azure deployment
+
+- [Container Apps + Azure Service Bus](docs/deploy-azure-container-apps-service-bus.md)
+- [Container Apps + TickerQ Core](docs/deploy-azure-container-apps-tickerq.md)
+
+Both guides use Azure Database for PostgreSQL Flexible Server 18. The TickerQ deployment needs one always-running replica. Service Bus can scale to zero.
+
+## OpenTelemetry
+
+The app exports logs and traces when enabled. Local defaults expect an Aspire Dashboard OTLP/gRPC receiver at `http://localhost:4317`; dashboard UI commonly uses `http://localhost:18888`. Disable export with `OpenTelemetry:Enabled=false` when no collector exists.
 
 ## Troubleshooting
 
-- If `/health` is unavailable, run `docker compose ps` and `docker compose logs servicebus-emulator`.
-- Docker and `/health` are not required when `Scheduling:Provider` is `TickerQ`.
-- If startup reports an invalid scheduler, set `Scheduling:Provider` to exactly `AzureServiceBus` or `TickerQ`.
-- SQL Server initialization can take a minute on the first image pull; the emulator waits for its health check.
-- Port conflicts require updating both the Compose mapping and application connection string.
-- The emulator supports AMQP TCP, not AMQP WebSockets.
-- Remove `src/AzureJobScheduler.Web/App_Data/jobs.db*` while the app is stopped to reset application data.
+- PostgreSQL: `docker compose ps postgres`; then `docker compose logs postgres`.
+- Port conflict: change `POSTGRES_PORT` in `.env` and the port in `ConnectionStrings:SchedulerDatabase` together.
+- Service Bus: `docker compose ps servicebus-emulator`; then `docker compose logs servicebus-emulator`.
+- Emulator startup can take a minute. It supports AMQP TCP, not AMQP WebSockets.
+- Invalid scheduler: use exactly `AzureServiceBus` or `TickerQ`.
+- TickerQ needs PostgreSQL, but not the Service Bus or SQL Server containers.
+- Reset local application data: stop the app, then run `docker compose down -v`. This permanently deletes the local PostgreSQL volume.

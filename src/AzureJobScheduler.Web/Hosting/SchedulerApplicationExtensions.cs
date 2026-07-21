@@ -3,7 +3,6 @@ using AzureJobScheduler.Web.Scheduling;
 using AzureJobScheduler.Web.Scheduling.AzureServiceBus;
 using AzureJobScheduler.Web.Scheduling.TickerQ;
 using AzureJobScheduler.Web.Services;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TickerQ.DependencyInjection;
 
@@ -15,8 +14,15 @@ public static class SchedulerApplicationExtensions
     {
         builder.Services.AddRazorPages();
         builder.Services.AddProblemDetails();
+        var connectionString = builder.Configuration.GetConnectionString("SchedulerDatabase")
+            ?? throw new InvalidOperationException(
+                "Connection string 'SchedulerDatabase' is not configured.");
         builder.Services.AddDbContext<SchedulerDbContext>(options =>
-            options.UseSqlite(GetSchedulerConnectionString(builder)));
+            options.UseNpgsql(connectionString, npgsqlOptions =>
+            {
+                npgsqlOptions.SetPostgresVersion(18, 0);
+                npgsqlOptions.EnableRetryOnFailure();
+            }));
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IJobService, JobService>();
@@ -62,34 +68,14 @@ public static class SchedulerApplicationExtensions
     {
         await using var scope = app.Services.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<SchedulerDbContext>();
-        await database.Database.MigrateAsync(cancellationToken);
-    }
-
-    private static string GetSchedulerConnectionString(WebApplicationBuilder builder)
-    {
-        var configuredConnectionString = builder.Configuration.GetConnectionString("SchedulerDatabase")
-            ?? throw new InvalidOperationException(
-                "Connection string 'SchedulerDatabase' is not configured.");
-        var connectionString = new SqliteConnectionStringBuilder(configuredConnectionString);
-
-        if (IsFileDatabase(connectionString.DataSource))
+        if (app.Environment.IsEnvironment("Testing"))
         {
-            connectionString.DataSource = Path.GetFullPath(
-                connectionString.DataSource,
-                builder.Environment.ContentRootPath);
-
-            var databaseDirectory = Path.GetDirectoryName(connectionString.DataSource);
-            if (databaseDirectory is not null)
-            {
-                Directory.CreateDirectory(databaseDirectory);
-            }
+            await database.Database.EnsureCreatedAsync(cancellationToken);
+            return;
         }
 
-        return connectionString.ToString();
+        await database.Database.MigrateAsync(cancellationToken);
     }
-
-    private static bool IsFileDatabase(string dataSource) =>
-        !string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase);
 
     private static SchedulingProvider GetSchedulingProvider(IConfiguration configuration)
     {

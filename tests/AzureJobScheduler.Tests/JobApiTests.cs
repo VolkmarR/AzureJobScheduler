@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -78,6 +79,7 @@ public sealed class JobApiFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<SchedulerDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<SchedulerDbContext>>();
             services.RemoveAll<SchedulerDbContext>();
             services.AddDbContext<SchedulerDbContext>(options => options.UseSqlite(connection));
         });

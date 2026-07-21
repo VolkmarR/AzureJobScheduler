@@ -16,20 +16,20 @@ public sealed class JobTriggerHandler(
     TimeProvider timeProvider)
 {
     public async Task<JobTriggerResult> HandleAsync(
-        JobTriggerMessage message,
+        JobTrigger trigger,
         CancellationToken cancellationToken = default)
     {
-        var job = await dbContext.Jobs.SingleOrDefaultAsync(job => job.Id == message.JobId, cancellationToken);
-        if (job is null || job.IsDeleted || job.ScheduleVersion != message.ScheduleVersion ||
-            job.NextRunAtUtc != message.ScheduledForUtc)
+        var job = await dbContext.Jobs.SingleOrDefaultAsync(job => job.Id == trigger.JobId, cancellationToken);
+        if (job is null || job.IsDeleted || job.ScheduleVersion != trigger.ScheduleVersion ||
+            job.NextRunAtUtc != trigger.ScheduledForUtc)
         {
             return JobTriggerResult.Ignored;
         }
 
         if (await dbContext.JobExecutions.AnyAsync(execution =>
-                execution.JobId == message.JobId &&
-                execution.ScheduleVersion == message.ScheduleVersion &&
-                execution.ScheduledForUtc == message.ScheduledForUtc,
+                execution.JobId == trigger.JobId &&
+                execution.ScheduleVersion == trigger.ScheduleVersion &&
+                execution.ScheduledForUtc == trigger.ScheduledForUtc,
                 cancellationToken))
         {
             return JobTriggerResult.Ignored;
@@ -42,11 +42,11 @@ public sealed class JobTriggerHandler(
             JobId = job.Id,
             Job = job,
             ScheduleVersion = job.ScheduleVersion,
-            ScheduledForUtc = message.ScheduledForUtc,
+            ScheduledForUtc = trigger.ScheduledForUtc,
             ExecutedAtUtc = executedAtUtc
         });
         job.NextRunAtUtc = executedAtUtc.AddMinutes(job.IntervalMinutes);
-        job.ScheduledMessageSequenceNumber = null;
+        job.ScheduledTriggerId = null;
         job.UpdatedAtUtc = executedAtUtc;
         await dbContext.SaveChangesAsync(cancellationToken);
 

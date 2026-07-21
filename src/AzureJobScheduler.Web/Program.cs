@@ -7,6 +7,7 @@ builder.AddSchedulerOpenTelemetry();
 builder.AddSchedulerServices();
 
 var app = builder.Build();
+app.UseConfiguredJobScheduler();
 
 if (!app.Environment.IsDevelopment())
 {

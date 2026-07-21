@@ -1,12 +1,12 @@
 using Azure.Messaging.ServiceBus;
 
-namespace AzureJobScheduler.Web.Scheduling;
+namespace AzureJobScheduler.Web.Scheduling.AzureServiceBus;
 
-public sealed class JobProcessorHostedService(
+public sealed class AzureServiceBusJobProcessor(
     ServiceBusClient client,
     ServiceBusOptions options,
     IServiceScopeFactory scopeFactory,
-    ILogger<JobProcessorHostedService> logger) : BackgroundService
+    ILogger<AzureServiceBusJobProcessor> logger) : BackgroundService
 {
     private ServiceBusProcessor? processor;
 
@@ -43,12 +43,12 @@ public sealed class JobProcessorHostedService(
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        JobTriggerMessage? message;
+        JobTrigger? trigger;
         try
         {
-            message = args.Message.Body.ToObjectFromJson<JobTriggerMessage>();
-            if (message is null || message.JobId == Guid.Empty || message.ScheduleVersion < 1 ||
-                message.ScheduledForUtc.Kind != DateTimeKind.Utc)
+            trigger = args.Message.Body.ToObjectFromJson<JobTrigger>();
+            if (trigger is null || trigger.JobId == Guid.Empty || trigger.ScheduleVersion < 1 ||
+                trigger.ScheduledForUtc.Kind != DateTimeKind.Utc)
             {
                 throw new InvalidDataException("The job trigger fields are invalid.");
             }
@@ -64,7 +64,7 @@ public sealed class JobProcessorHostedService(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var handler = scope.ServiceProvider.GetRequiredService<JobTriggerHandler>();
-            await handler.HandleAsync(message, args.CancellationToken);
+            await handler.HandleAsync(trigger, args.CancellationToken);
             await args.CompleteMessageAsync(args.Message, args.CancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

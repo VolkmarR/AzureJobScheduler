@@ -25,7 +25,7 @@ public sealed class JobScheduleRecoveryService(
             var dbContext = scope.ServiceProvider.GetRequiredService<SchedulerDbContext>();
             var schedulingService = scope.ServiceProvider.GetRequiredService<IJobSchedulingService>();
             var jobIds = await dbContext.Jobs.AsNoTracking()
-                .Where(job => !job.IsDeleted && (force || job.ScheduledMessageSequenceNumber == null))
+                .Where(job => !job.IsDeleted && (force || job.ScheduledTriggerId == null))
                 .Select(job => job.Id)
                 .ToListAsync(cancellationToken);
 

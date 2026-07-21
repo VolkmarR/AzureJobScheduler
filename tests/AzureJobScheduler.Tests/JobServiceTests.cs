@@ -15,7 +15,7 @@ public sealed class JobServiceTests : IAsyncDisposable
     private SchedulerDbContext dbContext = null!;
     private JobService service = null!;
     private TestTimeProvider timeProvider = null!;
-    private TestJobMessageScheduler messageScheduler = null!;
+    private TestJobTriggerScheduler triggerScheduler = null!;
 
     private async Task InitializeAsync()
     {
@@ -24,10 +24,10 @@ public sealed class JobServiceTests : IAsyncDisposable
             new DbContextOptionsBuilder<SchedulerDbContext>().UseSqlite(connection).Options);
         await dbContext.Database.EnsureCreatedAsync();
         timeProvider = new TestTimeProvider(Now);
-        messageScheduler = new TestJobMessageScheduler();
+        triggerScheduler = new TestJobTriggerScheduler();
         var schedulingService = new JobSchedulingService(
             dbContext,
-            messageScheduler,
+            triggerScheduler,
             timeProvider,
             NullLogger<JobSchedulingService>.Instance);
         service = new JobService(dbContext, timeProvider, schedulingService);
@@ -46,7 +46,7 @@ public sealed class JobServiceTests : IAsyncDisposable
         Assert.Equal(Now.UtcDateTime.AddMinutes(15), created.NextRunAtUtc);
         Assert.False(created.IsSchedulingPending);
         Assert.Equal(1, entity.ScheduleVersion);
-        var scheduled = Assert.Single(messageScheduler.Scheduled);
+        var scheduled = Assert.Single(triggerScheduler.Scheduled);
         Assert.Equal(created.NextRunAtUtc, scheduled.EnqueueAtUtc);
     }
 
@@ -90,20 +90,43 @@ public sealed class JobServiceTests : IAsyncDisposable
         Assert.NotNull(updated);
         Assert.Equal(2, entity.ScheduleVersion);
         Assert.Equal(timeProvider.UtcNow.UtcDateTime.AddMinutes(20), updated.NextRunAtUtc);
-        Assert.Single(messageScheduler.Cancelled);
-        Assert.Equal(2, messageScheduler.Scheduled.Count);
+        Assert.Single(triggerScheduler.Cancelled);
+        Assert.Equal(2, triggerScheduler.Scheduled.Count);
     }
 
     [Fact]
     public async Task Broker_failure_keeps_created_job_pending()
     {
         await InitializeAsync();
-        messageScheduler.FailScheduling = true;
+        triggerScheduler.FailScheduling = true;
 
         var created = await service.CreateJobAsync(new JobInput("Pending job", 5));
 
         Assert.True(created.IsSchedulingPending);
-        Assert.Null((await dbContext.Jobs.SingleAsync()).ScheduledMessageSequenceNumber);
+        Assert.Null((await dbContext.Jobs.SingleAsync()).ScheduledTriggerId);
+    }
+
+    [Fact]
+    public async Task Trigger_that_executes_immediately_does_not_overwrite_the_next_handle()
+    {
+        await InitializeAsync();
+        triggerScheduler.BeforeReturn = async (trigger, _, cancellationToken) =>
+        {
+            await using var concurrentContext = new SchedulerDbContext(
+                new DbContextOptionsBuilder<SchedulerDbContext>().UseSqlite(connection).Options);
+            var concurrentJob = await concurrentContext.Jobs.SingleAsync(
+                job => job.Id == trigger.JobId,
+                cancellationToken);
+            concurrentJob.NextRunAtUtc = trigger.ScheduledForUtc.AddMinutes(5);
+            concurrentJob.ScheduledTriggerId = "test:next";
+            await concurrentContext.SaveChangesAsync(cancellationToken);
+        };
+
+        var created = await service.CreateJobAsync(new JobInput("Immediate", 5));
+
+        Assert.Equal("test:next", (await dbContext.Jobs.SingleAsync()).ScheduledTriggerId);
+        Assert.Equal("test:100", Assert.Single(triggerScheduler.Cancelled));
+        Assert.False(created.IsSchedulingPending);
     }
 
     public async ValueTask DisposeAsync()

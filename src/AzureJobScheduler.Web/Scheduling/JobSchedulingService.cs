@@ -5,7 +5,7 @@ namespace AzureJobScheduler.Web.Scheduling;
 
 public sealed class JobSchedulingService(
     SchedulerDbContext dbContext,
-    IJobMessageScheduler messageScheduler,
+    IJobTriggerScheduler triggerScheduler,
     TimeProvider timeProvider,
     ILogger<JobSchedulingService> logger) : IJobSchedulingService
 {
@@ -15,18 +15,19 @@ public sealed class JobSchedulingService(
         CancellationToken cancellationToken = default)
     {
         var job = await dbContext.Jobs.SingleOrDefaultAsync(job => job.Id == jobId, cancellationToken);
-        if (job is null || job.IsDeleted || (!force && job.ScheduledMessageSequenceNumber is not null))
+        if (job is null || job.IsDeleted || (!force && job.ScheduledTriggerId is not null))
         {
             return false;
         }
 
-        if (force && job.ScheduledMessageSequenceNumber is not null)
+        if (force && job.ScheduledTriggerId is not null)
         {
-            job.ScheduledMessageSequenceNumber = null;
+            job.ScheduledTriggerId = null;
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
         var version = job.ScheduleVersion;
+        var triggerScheduledForUtc = job.NextRunAtUtc;
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var scheduledForUtc = job.NextRunAtUtc <= now
             ? now
@@ -34,19 +35,23 @@ public sealed class JobSchedulingService(
 
         try
         {
-            var sequenceNumber = await messageScheduler.ScheduleAsync(
-                new JobTriggerMessage(job.Id, version, job.NextRunAtUtc),
+            var triggerId = await triggerScheduler.ScheduleAsync(
+                new JobTrigger(job.Id, version, triggerScheduledForUtc),
                 scheduledForUtc,
                 cancellationToken);
 
-            if (!job.IsDeleted && job.ScheduleVersion == version)
+            await dbContext.Entry(job).ReloadAsync(cancellationToken);
+            if (!job.IsDeleted &&
+                job.ScheduleVersion == version &&
+                job.NextRunAtUtc == triggerScheduledForUtc &&
+                job.ScheduledTriggerId is null)
             {
-                job.ScheduledMessageSequenceNumber = sequenceNumber;
+                job.ScheduledTriggerId = triggerId;
                 await dbContext.SaveChangesAsync(cancellationToken);
                 return true;
             }
 
-            await CancelScheduledMessageAsync(sequenceNumber, cancellationToken);
+            await CancelScheduledTriggerAsync(triggerId, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -54,25 +59,25 @@ public sealed class JobSchedulingService(
         }
         catch (Exception exception)
         {
-            job.ScheduledMessageSequenceNumber = null;
+            job.ScheduledTriggerId = null;
             logger.LogWarning(exception, "Could not schedule job {JobId}; recovery will retry it.", jobId);
         }
 
         return false;
     }
 
-    public async Task CancelScheduledMessageAsync(
-        long? sequenceNumber,
+    public async Task CancelScheduledTriggerAsync(
+        string? triggerId,
         CancellationToken cancellationToken = default)
     {
-        if (sequenceNumber is null)
+        if (triggerId is null)
         {
             return;
         }
 
         try
         {
-            await messageScheduler.CancelAsync(sequenceNumber.Value, cancellationToken);
+            await triggerScheduler.CancelAsync(triggerId, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -80,7 +85,7 @@ public sealed class JobSchedulingService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not cancel scheduled Service Bus message {SequenceNumber}.", sequenceNumber);
+            logger.LogWarning(exception, "Could not cancel scheduled job trigger {TriggerId}.", triggerId);
         }
     }
 }

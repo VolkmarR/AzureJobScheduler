@@ -14,7 +14,7 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
     private readonly SqliteConnection connection = new("Data Source=:memory:");
     private SchedulerDbContext dbContext = null!;
     private TestTimeProvider timeProvider = null!;
-    private TestJobMessageScheduler messageScheduler = null!;
+    private TestJobTriggerScheduler triggerScheduler = null!;
     private IJobSchedulingService schedulingService = null!;
     private JobService jobService = null!;
     private JobTriggerHandler handler = null!;
@@ -26,10 +26,10 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
             new DbContextOptionsBuilder<SchedulerDbContext>().UseSqlite(connection).Options);
         await dbContext.Database.EnsureCreatedAsync();
         timeProvider = new TestTimeProvider(Start);
-        messageScheduler = new TestJobMessageScheduler();
+        triggerScheduler = new TestJobTriggerScheduler();
         schedulingService = new JobSchedulingService(
             dbContext,
-            messageScheduler,
+            triggerScheduler,
             timeProvider,
             NullLogger<JobSchedulingService>.Instance);
         jobService = new JobService(dbContext, timeProvider, schedulingService);
@@ -41,7 +41,7 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
     {
         await InitializeAsync();
         var job = await jobService.CreateJobAsync(new JobInput("Recurring", 5));
-        var trigger = messageScheduler.Scheduled.Single().Message;
+        var trigger = triggerScheduler.Scheduled.Single().Trigger;
         timeProvider.UtcNow = Start.AddMinutes(7);
 
         Assert.Equal(JobTriggerResult.Executed, await handler.HandleAsync(trigger));
@@ -52,7 +52,7 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
         Assert.Equal(trigger.ScheduledForUtc, execution.ScheduledForUtc);
         Assert.Equal(timeProvider.UtcNow.UtcDateTime, execution.ExecutedAtUtc);
         Assert.Equal(timeProvider.UtcNow.UtcDateTime.AddMinutes(5), entity.NextRunAtUtc);
-        Assert.Equal(2, messageScheduler.Scheduled.Count);
+        Assert.Equal(2, triggerScheduler.Scheduled.Count);
     }
 
     [Fact]
@@ -60,12 +60,12 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
     {
         await InitializeAsync();
         var job = await jobService.CreateJobAsync(new JobInput("Mutable", 5));
-        var oldTrigger = messageScheduler.Scheduled.Single().Message;
+        var oldTrigger = triggerScheduler.Scheduled.Single().Trigger;
         await jobService.UpdateJobAsync(job.Id, new JobInput("Mutable", 10));
 
         Assert.Equal(JobTriggerResult.Ignored, await handler.HandleAsync(oldTrigger));
 
-        var currentTrigger = messageScheduler.Scheduled.Last().Message;
+        var currentTrigger = triggerScheduler.Scheduled.Last().Trigger;
         await jobService.DeleteJobAsync(job.Id);
         Assert.Equal(JobTriggerResult.Ignored, await handler.HandleAsync(currentTrigger));
         Assert.Empty(await dbContext.JobExecutions.ToListAsync());
@@ -76,16 +76,16 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
     {
         await InitializeAsync();
         var job = await jobService.CreateJobAsync(new JobInput("Recoverable", 5));
-        var trigger = messageScheduler.Scheduled.Single().Message;
-        messageScheduler.FailScheduling = true;
+        var trigger = triggerScheduler.Scheduled.Single().Trigger;
+        triggerScheduler.FailScheduling = true;
         timeProvider.UtcNow = Start.AddMinutes(5);
 
         Assert.Equal(JobTriggerResult.Executed, await handler.HandleAsync(trigger));
-        Assert.Null((await dbContext.Jobs.SingleAsync()).ScheduledMessageSequenceNumber);
+        Assert.Null((await dbContext.Jobs.SingleAsync()).ScheduledTriggerId);
 
-        messageScheduler.FailScheduling = false;
+        triggerScheduler.FailScheduling = false;
         Assert.True(await schedulingService.ScheduleJobAsync(job.Id));
-        Assert.NotNull((await dbContext.Jobs.SingleAsync()).ScheduledMessageSequenceNumber);
+        Assert.NotNull((await dbContext.Jobs.SingleAsync()).ScheduledTriggerId);
     }
 
     [Fact]
@@ -93,11 +93,11 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
     {
         await InitializeAsync();
         var job = await jobService.CreateJobAsync(new JobInput("Historical", 1));
-        var firstTrigger = messageScheduler.Scheduled.Single().Message;
+        var firstTrigger = triggerScheduler.Scheduled.Single().Trigger;
         timeProvider.UtcNow = Start.AddMinutes(2);
         await handler.HandleAsync(firstTrigger);
 
-        var secondTrigger = messageScheduler.Scheduled.Last().Message;
+        var secondTrigger = triggerScheduler.Scheduled.Last().Trigger;
         timeProvider.UtcNow = Start.AddMinutes(4);
         await handler.HandleAsync(secondTrigger);
         await jobService.DeleteJobAsync(job.Id);
@@ -117,14 +117,14 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
     {
         await InitializeAsync();
         var job = await jobService.CreateJobAsync(new JobInput("Restart safe", 5));
-        messageScheduler.Scheduled.Clear();
+        triggerScheduler.Scheduled.Clear();
 
         await dbContext.DisposeAsync();
         dbContext = new SchedulerDbContext(
             new DbContextOptionsBuilder<SchedulerDbContext>().UseSqlite(connection).Options);
         schedulingService = new JobSchedulingService(
             dbContext,
-            messageScheduler,
+            triggerScheduler,
             timeProvider,
             NullLogger<JobSchedulingService>.Instance);
         handler = new JobTriggerHandler(dbContext, schedulingService, timeProvider);
@@ -133,10 +133,11 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
         Assert.Equal(DateTimeKind.Utc, reloaded.NextRunAtUtc.Kind);
 
         Assert.True(await schedulingService.ScheduleJobAsync(job.Id, force: true));
-        var trigger = Assert.Single(messageScheduler.Scheduled).Message;
+        var trigger = Assert.Single(triggerScheduler.Scheduled).Trigger;
+        Assert.Equal("test:101", (await dbContext.Jobs.SingleAsync()).ScheduledTriggerId);
         Assert.Equal(DateTimeKind.Utc, trigger.ScheduledForUtc.Kind);
 
-        var roundTripped = BinaryData.FromObjectAsJson(trigger).ToObjectFromJson<JobTriggerMessage>();
+        var roundTripped = BinaryData.FromObjectAsJson(trigger).ToObjectFromJson<JobTrigger>();
         Assert.NotNull(roundTripped);
         Assert.Equal(DateTimeKind.Utc, roundTripped.ScheduledForUtc.Kind);
 

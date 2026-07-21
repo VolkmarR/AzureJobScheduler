@@ -59,6 +59,7 @@ public sealed class RazorPageTests(JobApiFactory factory) : IClassFixture<JobApi
         Assert.Contains(name, deleteHtml);
         Assert.Contains("Existing execution history will be retained", deleteHtml);
         Assert.Contains("Next run (local)", jobsHtml);
+        Assert.Contains("configured provider", jobsHtml);
         Assert.Contains("data-local-time=\"true\"", jobsHtml);
         Assert.Contains("Scheduler: TickerQ Core", editHtml);
         Assert.Contains("Scheduler: TickerQ Core", deleteHtml);

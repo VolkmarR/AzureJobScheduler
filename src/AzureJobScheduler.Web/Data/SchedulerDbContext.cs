@@ -8,6 +8,7 @@ public sealed class SchedulerDbContext(DbContextOptions<SchedulerDbContext> opti
     internal const string ActiveJobNameIndex = "IX_Jobs_NormalizedName";
     internal const string JobExecutionOccurrenceIndex =
         "IX_JobExecutions_JobId_ScheduleVersion_ScheduledForUtc";
+    internal const string JobExecutionHistoryIndex = "IX_JobExecutions_ExecutedAtUtc_Id";
 
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<JobExecution> JobExecutions => Set<JobExecution>();
@@ -62,6 +63,9 @@ public sealed class SchedulerDbContext(DbContextOptions<SchedulerDbContext> opti
                 execution.ScheduledForUtc
             }).IsUnique()
               .HasDatabaseName(JobExecutionOccurrenceIndex);
+            entity.HasIndex(execution => new { execution.ExecutedAtUtc, execution.Id })
+                .IsDescending()
+                .HasDatabaseName(JobExecutionHistoryIndex);
         });
     }
 

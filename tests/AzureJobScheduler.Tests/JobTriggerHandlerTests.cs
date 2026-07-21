@@ -137,13 +137,39 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
         await jobService.DeleteJobAsync(job.Id);
 
         var history = await jobService.ListExecutionsAsync();
-        Assert.Equal(2, history.Count);
-        Assert.True(history[0].ExecutedAtUtc > history[1].ExecutedAtUtc);
-        Assert.All(history, execution =>
+        Assert.Equal(2, history.Items.Count);
+        Assert.True(history.Items[0].ExecutedAtUtc > history.Items[1].ExecutedAtUtc);
+        Assert.All(history.Items, execution =>
         {
             Assert.Equal("Historical", execution.JobName);
             Assert.True(execution.IsJobDeleted);
         });
+    }
+
+    [Fact]
+    public async Task Execution_history_is_returned_in_bounded_pages()
+    {
+        await InitializeAsync();
+        await jobService.CreateJobAsync(new JobInput("Paged history", 1));
+
+        for (var minute = 1; minute <= 3; minute++)
+        {
+            var trigger = triggerScheduler.Scheduled.Last().Trigger;
+            timeProvider.UtcNow = Start.AddMinutes(minute);
+            await handler.HandleAsync(trigger);
+        }
+
+        var firstPage = await jobService.ListExecutionsAsync(page: 1, pageSize: 2);
+        var secondPage = await jobService.ListExecutionsAsync(page: 2, pageSize: 2);
+
+        Assert.Equal(2, firstPage.Items.Count);
+        Assert.True(firstPage.HasNextPage);
+        Assert.False(firstPage.HasPreviousPage);
+        Assert.Single(secondPage.Items);
+        Assert.True(secondPage.HasPreviousPage);
+        Assert.False(secondPage.HasNextPage);
+        Assert.True(firstPage.Items[0].ExecutedAtUtc > firstPage.Items[1].ExecutedAtUtc);
+        Assert.True(firstPage.Items[1].ExecutedAtUtc > secondPage.Items[0].ExecutedAtUtc);
     }
 
     [Fact]

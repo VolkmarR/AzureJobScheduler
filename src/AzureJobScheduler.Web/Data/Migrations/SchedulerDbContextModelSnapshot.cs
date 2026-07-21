@@ -96,6 +96,10 @@ namespace AzureJobScheduler.Web.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ExecutedAtUtc", "Id")
+                        .IsDescending()
+                        .HasDatabaseName("IX_JobExecutions_ExecutedAtUtc_Id");
+
                     b.HasIndex("JobId", "ScheduleVersion", "ScheduledForUtc")
                         .IsUnique()
                         .HasDatabaseName("IX_JobExecutions_JobId_ScheduleVersion_ScheduledForUtc");

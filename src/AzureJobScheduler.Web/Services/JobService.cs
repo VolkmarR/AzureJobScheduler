@@ -107,10 +107,22 @@ public sealed class JobService(
         return true;
     }
 
-    public async Task<IReadOnlyList<JobExecutionDto>> ListExecutionsAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.JobExecutions
+    public async Task<JobExecutionPage> ListExecutionsAsync(
+        int page = 1,
+        int pageSize = ExecutionPaging.DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, ExecutionPaging.MaximumPageSize);
+
+        var skip = checked((page - 1) * pageSize);
+        var items = await dbContext.JobExecutions
             .AsNoTracking()
             .OrderByDescending(execution => execution.ExecutedAtUtc)
+            .ThenByDescending(execution => execution.Id)
+            .Skip(skip)
+            .Take(pageSize + 1)
             .Select(execution => new JobExecutionDto(
                 execution.Id,
                 execution.JobId,
@@ -120,6 +132,15 @@ public sealed class JobService(
                 execution.ExecutedAtUtc,
                 execution.ExecutedAtUtc - execution.ScheduledForUtc))
             .ToListAsync(cancellationToken);
+
+        var hasNextPage = items.Count > pageSize;
+        if (hasNextPage)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
+
+        return new JobExecutionPage(items, page, pageSize, page > 1, hasNextPage);
+    }
 
     private static ValidatedJobInput Validate(JobInput input)
     {

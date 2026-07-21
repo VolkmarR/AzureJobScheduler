@@ -7,6 +7,12 @@ public static class JobConstraints
     public const int MaximumIntervalMinutes = 525_600;
 }
 
+public static class ExecutionPaging
+{
+    public const int DefaultPageSize = 50;
+    public const int MaximumPageSize = 200;
+}
+
 public sealed record JobInput(string? Name, int IntervalMinutes);
 
 public sealed record JobDto(
@@ -24,3 +30,10 @@ public sealed record JobExecutionDto(
     DateTime ScheduledForUtc,
     DateTime ExecutedAtUtc,
     TimeSpan Delay);
+
+public sealed record JobExecutionPage(
+    IReadOnlyList<JobExecutionDto> Items,
+    int Page,
+    int PageSize,
+    bool HasPreviousPage,
+    bool HasNextPage);

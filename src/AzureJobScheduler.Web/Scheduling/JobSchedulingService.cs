@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AzureJobScheduler.Web.Scheduling;
 
-public sealed class JobSchedulingService(
+public sealed partial class JobSchedulingService(
     SchedulerDbContext dbContext,
     IJobTriggerScheduler triggerScheduler,
     TimeProvider timeProvider,
@@ -22,18 +22,17 @@ public sealed class JobSchedulingService(
 
         if (force && job.ScheduledTriggerId is not null)
         {
+            var obsoleteTriggerId = job.ScheduledTriggerId;
             job.ScheduledTriggerId = null;
             try
             {
                 await dbContext.SaveChangesAsync(cancellationToken);
+                await CancelScheduledTriggerAsync(obsoleteTriggerId, cancellationToken);
             }
             catch (DbUpdateConcurrencyException exception)
             {
                 await dbContext.Entry(job).ReloadAsync(cancellationToken);
-                logger.LogInformation(
-                    exception,
-                    "Job {JobId} changed during forced recovery; a later pass will re-evaluate it.",
-                    jobId);
+                LogForcedRecoveryRace(logger, exception, jobId);
                 return false;
             }
         }
@@ -78,10 +77,7 @@ public sealed class JobSchedulingService(
             }
 
             await dbContext.Entry(job).ReloadAsync(cancellationToken);
-            logger.LogInformation(
-                exception,
-                "Job {JobId} changed while its trigger was being scheduled; the stale trigger was discarded.",
-                jobId);
+            LogStaleTriggerDiscarded(logger, exception, jobId);
         }
         catch (Exception exception)
         {
@@ -91,7 +87,7 @@ public sealed class JobSchedulingService(
             }
 
             job.ScheduledTriggerId = null;
-            logger.LogWarning(exception, "Could not schedule job {JobId}; recovery will retry it.", jobId);
+            LogSchedulingFailed(logger, exception, jobId);
         }
 
         return false;
@@ -116,7 +112,21 @@ public sealed class JobSchedulingService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not cancel scheduled job trigger {TriggerId}.", triggerId);
+            LogCancellationFailed(logger, exception, triggerId);
         }
     }
+
+    [LoggerMessage(LogLevel.Information,
+        "Job {JobId} changed during forced recovery; a later pass will re-evaluate it.")]
+    private static partial void LogForcedRecoveryRace(ILogger logger, Exception exception, Guid jobId);
+
+    [LoggerMessage(LogLevel.Information,
+        "Job {JobId} changed while its trigger was being scheduled; the stale trigger was discarded.")]
+    private static partial void LogStaleTriggerDiscarded(ILogger logger, Exception exception, Guid jobId);
+
+    [LoggerMessage(LogLevel.Warning, "Could not schedule job {JobId}; recovery will retry it.")]
+    private static partial void LogSchedulingFailed(ILogger logger, Exception exception, Guid jobId);
+
+    [LoggerMessage(LogLevel.Warning, "Could not cancel scheduled job trigger {TriggerId}.")]
+    private static partial void LogCancellationFailed(ILogger logger, Exception exception, string triggerId);
 }

@@ -2,51 +2,45 @@ using Azure.Messaging.ServiceBus;
 
 namespace AzureJobScheduler.Web.Scheduling.AzureServiceBus;
 
-public sealed class AzureServiceBusJobProcessor(
-    ServiceBusClient client,
-    ServiceBusOptions options,
+internal sealed partial class AzureServiceBusJobProcessor(
+    IAzureServiceBusProcessorFactory processorFactory,
     IServiceScopeFactory scopeFactory,
     ILogger<AzureServiceBusJobProcessor> logger) : BackgroundService
 {
-    private ServiceBusProcessor? processor;
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        processor = client.CreateProcessor(options.QueueName, new ServiceBusProcessorOptions
-        {
-            AutoCompleteMessages = false,
-            MaxConcurrentCalls = 1
-        });
+        await using var processor = processorFactory.Create();
         processor.ProcessMessageAsync += ProcessMessageAsync;
         processor.ProcessErrorAsync += ProcessErrorAsync;
 
+        var started = false;
         try
         {
             await processor.StartProcessingAsync(stoppingToken);
+            started = true;
             await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Azure Service Bus processor stopped unexpectedly.");
-        }
         finally
         {
-            if (processor is not null)
+            if (started)
             {
                 await processor.StopProcessingAsync(CancellationToken.None);
             }
         }
     }
 
-    private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
+    private Task ProcessMessageAsync(ProcessMessageEventArgs args) =>
+        ProcessMessageAsync(new AzureServiceBusMessageContext(args));
+
+    internal async Task ProcessMessageAsync(IAzureServiceBusMessageContext message)
     {
         JobTrigger? trigger;
         try
         {
-            trigger = args.Message.Body.ToObjectFromJson<JobTrigger>();
+            trigger = message.DeserializeTrigger();
             if (trigger is null || trigger.JobId == Guid.Empty || trigger.ScheduleVersion < 1 ||
                 trigger.ScheduledForUtc.Kind != DateTimeKind.Utc)
             {
@@ -55,8 +49,8 @@ public sealed class AzureServiceBusJobProcessor(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogWarning(exception, "Dead-lettering malformed job trigger {MessageId}.", args.Message.MessageId);
-            await args.DeadLetterMessageAsync(args.Message, "InvalidJobTrigger", exception.Message, args.CancellationToken);
+            LogMalformedTrigger(logger, exception, message.MessageId);
+            await message.DeadLetterAsync("InvalidJobTrigger", exception.Message);
             return;
         }
 
@@ -64,28 +58,32 @@ public sealed class AzureServiceBusJobProcessor(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var handler = scope.ServiceProvider.GetRequiredService<JobTriggerHandler>();
-            await handler.HandleAsync(trigger, args.CancellationToken);
-            await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+            await handler.HandleAsync(trigger, message.CancellationToken);
+            await message.CompleteAsync();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogError(exception, "Processing job trigger {MessageId} failed; abandoning it.", args.Message.MessageId);
-            await args.AbandonMessageAsync(args.Message, cancellationToken: args.CancellationToken);
+            LogProcessingFailed(logger, exception, message.MessageId);
+            await message.AbandonAsync();
         }
     }
 
     private Task ProcessErrorAsync(ProcessErrorEventArgs args)
     {
-        logger.LogError(args.Exception, "Service Bus error from {ErrorSource} on {EntityPath}.", args.ErrorSource, args.EntityPath);
+        LogServiceBusError(logger, args.Exception, args.ErrorSource, args.EntityPath);
         return Task.CompletedTask;
     }
 
-    public override async Task StopAsync(CancellationToken cancellationToken)
-    {
-        await base.StopAsync(cancellationToken);
-        if (processor is not null)
-        {
-            await processor.DisposeAsync();
-        }
-    }
+    [LoggerMessage(LogLevel.Warning, "Dead-lettering malformed job trigger {MessageId}.")]
+    private static partial void LogMalformedTrigger(ILogger logger, Exception exception, string messageId);
+
+    [LoggerMessage(LogLevel.Error, "Processing job trigger {MessageId} failed; abandoning it.")]
+    private static partial void LogProcessingFailed(ILogger logger, Exception exception, string messageId);
+
+    [LoggerMessage(LogLevel.Error, "Service Bus error from {ErrorSource} on {EntityPath}.")]
+    private static partial void LogServiceBusError(
+        ILogger logger,
+        Exception exception,
+        ServiceBusErrorSource errorSource,
+        string entityPath);
 }

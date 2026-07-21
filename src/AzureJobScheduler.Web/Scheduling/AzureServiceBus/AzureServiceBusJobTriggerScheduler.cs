@@ -7,6 +7,10 @@ public sealed class AzureServiceBusJobTriggerScheduler(ServiceBusSender sender) 
 {
     internal const string TriggerIdPrefix = "azure-service-bus:";
 
+    public bool RequiresStartupRescheduling => false;
+
+    public bool OwnsTrigger(string triggerId) => TryParseSequenceNumber(triggerId, out _);
+
     public async Task<string> ScheduleAsync(
         JobTrigger trigger,
         DateTime scheduledForUtc,

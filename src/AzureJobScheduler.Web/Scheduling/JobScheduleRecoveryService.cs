@@ -3,35 +3,42 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AzureJobScheduler.Web.Scheduling;
 
-public sealed class JobScheduleRecoveryService(
+public sealed partial class JobScheduleRecoveryService(
     IServiceScopeFactory scopeFactory,
     ILogger<JobScheduleRecoveryService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await RecoverAsync(force: true, stoppingToken);
+        await RecoverAsync(isStartup: true, stoppingToken);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            await RecoverAsync(force: false, stoppingToken);
+            await RecoverAsync(isStartup: false, stoppingToken);
         }
     }
 
-    private async Task RecoverAsync(bool force, CancellationToken cancellationToken)
+    internal async Task RecoverAsync(bool isStartup, CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<SchedulerDbContext>();
             var schedulingService = scope.ServiceProvider.GetRequiredService<IJobSchedulingService>();
-            var jobIds = await dbContext.Jobs.AsNoTracking()
-                .Where(job => !job.IsDeleted && (force || job.ScheduledTriggerId == null))
-                .Select(job => job.Id)
+            var triggerScheduler = scope.ServiceProvider.GetRequiredService<IJobTriggerScheduler>();
+            var jobs = await dbContext.Jobs.AsNoTracking()
+                .Where(job => !job.IsDeleted && (isStartup || job.ScheduledTriggerId == null))
+                .Select(job => new { job.Id, job.ScheduledTriggerId })
                 .ToListAsync(cancellationToken);
 
-            foreach (var jobId in jobIds)
+            foreach (var job in jobs)
             {
-                await schedulingService.ScheduleJobAsync(jobId, force, cancellationToken);
+                var mustReplaceHandle = job.ScheduledTriggerId is not null &&
+                    (triggerScheduler.RequiresStartupRescheduling ||
+                     !triggerScheduler.OwnsTrigger(job.ScheduledTriggerId));
+                if (job.ScheduledTriggerId is null || mustReplaceHandle)
+                {
+                    await schedulingService.ScheduleJobAsync(job.Id, mustReplaceHandle, cancellationToken);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -39,7 +46,10 @@ public sealed class JobScheduleRecoveryService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Job schedule recovery pass failed; it will be retried.");
+            LogRecoveryFailed(logger, exception);
         }
     }
+
+    [LoggerMessage(LogLevel.Warning, "Job schedule recovery pass failed; it will be retried.")]
+    private static partial void LogRecoveryFailed(ILogger logger, Exception exception);
 }

@@ -8,6 +8,10 @@ internal sealed class TickerQJobTriggerScheduler(
 {
     internal const string TriggerIdPrefix = "tickerq:";
 
+    public bool RequiresStartupRescheduling => true;
+
+    public bool OwnsTrigger(string triggerId) => TryParseTickerId(triggerId, out _);
+
     public async Task<string> ScheduleAsync(
         JobTrigger trigger,
         DateTime scheduledForUtc,

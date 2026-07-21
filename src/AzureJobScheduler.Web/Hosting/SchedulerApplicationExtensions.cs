@@ -77,7 +77,7 @@ public static class SchedulerApplicationExtensions
         await database.Database.MigrateAsync(cancellationToken);
     }
 
-    private static SchedulingProvider GetSchedulingProvider(IConfiguration configuration)
+    private static SchedulingProvider GetSchedulingProvider(ConfigurationManager configuration)
     {
         var section = configuration.GetSection(JobSchedulingOptions.SectionName);
         if (!section.Exists())

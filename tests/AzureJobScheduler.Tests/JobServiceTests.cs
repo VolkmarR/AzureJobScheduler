@@ -1,7 +1,7 @@
 using AzureJobScheduler.Web.Contracts;
 using AzureJobScheduler.Web.Data;
-using AzureJobScheduler.Web.Services;
 using AzureJobScheduler.Web.Scheduling;
+using AzureJobScheduler.Web.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;

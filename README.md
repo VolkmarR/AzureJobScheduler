@@ -1,6 +1,8 @@
 # Azure Job Scheduler
 
-A .NET 10 demonstration of recurring job scheduling with selectable Azure Service Bus or TickerQ Core, Razor Pages, Minimal APIs, EF Core, and PostgreSQL 18.
+A .NET 10 proof of concept for recurring job scheduling with selectable Azure Service Bus or TickerQ Core, Razor Pages, Minimal APIs, EF Core, and PostgreSQL 18.
+
+This sample is not production-hardened. Before production use, review [Production security considerations](docs/production-security-considerations.md). The completed code-quality review is recorded in [PoC code-quality improvements](docs/code-review-improvements.md).
 
 ## How it works
 
@@ -55,10 +57,12 @@ Old `App_Data/jobs.db` files are left untouched but are not imported automatical
 
 ```powershell
 dotnet tool restore
-dotnet restore AzureJobScheduler.sln
+dotnet restore AzureJobScheduler.sln --locked-mode
 dotnet build AzureJobScheduler.sln --no-restore
 dotnet test AzureJobScheduler.sln --no-build
 ```
+
+The test suite requires Docker and starts an isolated PostgreSQL 18 container. Package lock files, strict analyzers, and pinned container inputs keep local and external build automation reproducible; no repository-specific CI workflow is included.
 
 Create a migration with the pinned EF tool:
 
@@ -79,7 +83,7 @@ API timestamps are UTC. Razor Pages converts them to the browser timezone.
 | `POST` | `/api/jobs` | Create a job |
 | `PUT` | `/api/jobs/{id}` | Replace name and interval |
 | `DELETE` | `/api/jobs/{id}` | Soft-delete a job |
-| `GET` | `/api/job-executions` | List executions newest first |
+| `GET` | `/api/job-executions?page=1&pageSize=50` | List a page of executions, newest first |
 
 ```powershell
 $job = Invoke-RestMethod -Method Post -Uri http://localhost:5002/api/jobs `
@@ -87,10 +91,10 @@ $job = Invoke-RestMethod -Method Post -Uri http://localhost:5002/api/jobs `
   -Body '{"name":"Cleanup","intervalMinutes":1}'
 
 Invoke-RestMethod http://localhost:5002/api/jobs
-Invoke-RestMethod http://localhost:5002/api/job-executions
+Invoke-RestMethod 'http://localhost:5002/api/job-executions?page=1&pageSize=50'
 ```
 
-Names are trimmed and unique among active jobs, ignoring case. Name length: 1–100. Interval: 1–525,600 minutes. Invalid requests return validation problem details; duplicate names return HTTP 409.
+Execution responses contain `items`, paging metadata, and previous/next flags. Page size defaults to 50 and accepts 1–200. Names are trimmed and unique among active jobs, ignoring case. Name length: 1–100. Interval: 1–525,600 minutes. Invalid requests return validation problem details; duplicate names return HTTP 409.
 
 ## Configuration
 

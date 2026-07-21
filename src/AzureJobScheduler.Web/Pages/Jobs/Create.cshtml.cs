@@ -29,6 +29,10 @@ public sealed class CreateModel(IJobService jobService) : PageModel
         {
             ModelState.AddJobValidationErrors(exception);
         }
+        catch (JobConcurrencyException exception)
+        {
+            ModelState.AddModelError(string.Empty, exception.Message);
+        }
 
         return Page();
     }

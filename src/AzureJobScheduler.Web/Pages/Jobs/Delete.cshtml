@@ -5,6 +5,7 @@
 }
 
 <h1>Delete background job</h1>
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
 <div class="alert alert-warning mt-4" style="max-width: 42rem">
     <p>Delete <strong>@Model.Job?.Name</strong>?</p>
     <p class="mb-0">Its scheduled message will be cancelled when possible. Existing execution history will be retained.</p>

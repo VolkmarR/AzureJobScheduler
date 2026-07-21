@@ -50,6 +50,23 @@ public sealed class JobServiceTests : IAsyncDisposable
         Assert.Equal(created.NextRunAtUtc, scheduled.EnqueueAtUtc);
     }
 
+    [Fact]
+    public async Task Generated_timestamps_use_PostgreSQL_microsecond_precision()
+    {
+        await InitializeAsync();
+        timeProvider.UtcNow = Now.AddTicks(7);
+
+        var created = await service.CreateJobAsync(new JobInput("Precise", 15));
+        var entity = await dbContext.Jobs.SingleAsync();
+        var scheduled = Assert.Single(triggerScheduler.Scheduled);
+
+        Assert.Equal(0, created.NextRunAtUtc.Ticks % 10);
+        Assert.Equal(0, entity.CreatedAtUtc.Ticks % 10);
+        Assert.Equal(0, entity.UpdatedAtUtc.Ticks % 10);
+        Assert.Equal(created.NextRunAtUtc, scheduled.Trigger.ScheduledForUtc);
+        Assert.False(created.IsSchedulingPending);
+    }
+
     [Theory]
     [InlineData(null, 1)]
     [InlineData("", 1)]

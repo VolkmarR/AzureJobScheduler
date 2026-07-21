@@ -72,6 +72,40 @@ public sealed class JobTriggerHandlerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Trigger_racing_an_edit_cannot_overwrite_the_new_schedule()
+    {
+        await InitializeAsync();
+        var job = await jobService.CreateJobAsync(new JobInput("Concurrent", 5));
+        var oldTrigger = triggerScheduler.Scheduled.Single().Trigger;
+        var options = new DbContextOptionsBuilder<SchedulerDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var staleContext = new SchedulerDbContext(options);
+        await staleContext.Jobs.SingleAsync(entity => entity.Id == job.Id);
+
+        timeProvider.UtcNow = Start.AddMinutes(1);
+        var updated = await jobService.UpdateJobAsync(job.Id, new JobInput("Concurrent", 20));
+        Assert.NotNull(updated);
+
+        var staleSchedulingService = new JobSchedulingService(
+            staleContext,
+            triggerScheduler,
+            timeProvider,
+            NullLogger<JobSchedulingService>.Instance);
+        var staleHandler = new JobTriggerHandler(staleContext, staleSchedulingService, timeProvider);
+
+        Assert.Equal(JobTriggerResult.Ignored, await staleHandler.HandleAsync(oldTrigger));
+
+        await using var verificationContext = new SchedulerDbContext(options);
+        var persisted = await verificationContext.Jobs.SingleAsync(entity => entity.Id == job.Id);
+        Assert.Equal(2, persisted.ScheduleVersion);
+        Assert.Equal(updated.NextRunAtUtc, persisted.NextRunAtUtc);
+        Assert.Equal("test:101", persisted.ScheduledTriggerId);
+        Assert.Empty(await verificationContext.JobExecutions.ToListAsync());
+    }
+
+    [Fact]
     public async Task Scheduling_failure_after_execution_leaves_next_run_pending_for_recovery()
     {
         await InitializeAsync();

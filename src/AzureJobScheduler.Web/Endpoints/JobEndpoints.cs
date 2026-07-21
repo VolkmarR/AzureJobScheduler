@@ -31,7 +31,11 @@ public static class JobEndpoints
             }
             catch (DuplicateJobNameException exception)
             {
-                return Conflict(exception);
+                return Conflict("Duplicate job name", exception.Message);
+            }
+            catch (JobConcurrencyException exception)
+            {
+                return Conflict("Job changed", exception.Message);
             }
         });
 
@@ -48,12 +52,27 @@ public static class JobEndpoints
             }
             catch (DuplicateJobNameException exception)
             {
-                return Conflict(exception);
+                return Conflict("Duplicate job name", exception.Message);
+            }
+            catch (JobConcurrencyException exception)
+            {
+                return Conflict("Job changed", exception.Message);
             }
         });
 
         api.MapDelete("/jobs/{id:guid}", async (Guid id, IJobService jobs, CancellationToken cancellationToken) =>
-            await jobs.DeleteJobAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        {
+            try
+            {
+                return await jobs.DeleteJobAsync(id, cancellationToken)
+                    ? Results.NoContent()
+                    : Results.NotFound();
+            }
+            catch (JobConcurrencyException exception)
+            {
+                return Conflict("Job changed", exception.Message);
+            }
+        });
 
         api.MapGet("/job-executions", async (IJobService jobs, CancellationToken cancellationToken) =>
             Results.Ok(await jobs.ListExecutionsAsync(cancellationToken)));
@@ -61,9 +80,9 @@ public static class JobEndpoints
         return endpoints;
     }
 
-    private static IResult Conflict(DuplicateJobNameException exception) => Results.Problem(
+    private static IResult Conflict(string title, string detail) => Results.Problem(
         statusCode: StatusCodes.Status409Conflict,
-        title: "Duplicate job name",
-        detail: exception.Message,
+        title: title,
+        detail: detail,
         type: "https://httpstatuses.com/409");
 }

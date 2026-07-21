@@ -35,7 +35,7 @@ public sealed class JobTriggerHandler(
             return JobTriggerResult.Ignored;
         }
 
-        var executedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var executedAtUtc = UtcTimestamp.From(timeProvider.GetUtcNow());
         dbContext.JobExecutions.Add(new JobExecution
         {
             Id = Guid.NewGuid(),
@@ -48,7 +48,21 @@ public sealed class JobTriggerHandler(
         job.NextRunAtUtc = executedAtUtc.AddMinutes(job.IntervalMinutes);
         job.ScheduledTriggerId = null;
         job.UpdatedAtUtc = executedAtUtc;
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            dbContext.ChangeTracker.Clear();
+            return JobTriggerResult.Ignored;
+        }
+        catch (DbUpdateException exception) when (
+            exception.IsUniqueConstraintViolation(SchedulerDbContext.JobExecutionOccurrenceIndex))
+        {
+            dbContext.ChangeTracker.Clear();
+            return JobTriggerResult.Ignored;
+        }
 
         await schedulingService.ScheduleJobAsync(job.Id, cancellationToken: cancellationToken);
         return JobTriggerResult.Executed;

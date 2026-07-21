@@ -7,6 +7,7 @@ public sealed class Job
     public required string NormalizedName { get; set; }
     public int IntervalMinutes { get; set; }
     public int ScheduleVersion { get; set; }
+    public long ConcurrencyVersion { get; set; }
     public DateTime NextRunAtUtc { get; set; }
     public string? ScheduledTriggerId { get; set; }
     public bool IsDeleted { get; set; }

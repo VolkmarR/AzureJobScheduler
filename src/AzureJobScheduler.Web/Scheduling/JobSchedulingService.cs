@@ -23,7 +23,19 @@ public sealed class JobSchedulingService(
         if (force && job.ScheduledTriggerId is not null)
         {
             job.ScheduledTriggerId = null;
-            await dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException exception)
+            {
+                await dbContext.Entry(job).ReloadAsync(cancellationToken);
+                logger.LogInformation(
+                    exception,
+                    "Job {JobId} changed during forced recovery; a later pass will re-evaluate it.",
+                    jobId);
+                return false;
+            }
         }
 
         var version = job.ScheduleVersion;
@@ -33,9 +45,10 @@ public sealed class JobSchedulingService(
             ? now
             : job.NextRunAtUtc;
 
+        string? triggerId = null;
         try
         {
-            var triggerId = await triggerScheduler.ScheduleAsync(
+            triggerId = await triggerScheduler.ScheduleAsync(
                 new JobTrigger(job.Id, version, triggerScheduledForUtc),
                 scheduledForUtc,
                 cancellationToken);
@@ -57,8 +70,26 @@ public sealed class JobSchedulingService(
         {
             throw;
         }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            if (triggerId is not null)
+            {
+                await CancelScheduledTriggerAsync(triggerId, cancellationToken);
+            }
+
+            await dbContext.Entry(job).ReloadAsync(cancellationToken);
+            logger.LogInformation(
+                exception,
+                "Job {JobId} changed while its trigger was being scheduled; the stale trigger was discarded.",
+                jobId);
+        }
         catch (Exception exception)
         {
+            if (triggerId is not null)
+            {
+                await CancelScheduledTriggerAsync(triggerId, cancellationToken);
+            }
+
             job.ScheduledTriggerId = null;
             logger.LogWarning(exception, "Could not schedule job {JobId}; recovery will retry it.", jobId);
         }

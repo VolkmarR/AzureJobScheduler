@@ -28,6 +28,10 @@ namespace AzureJobScheduler.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<long>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -66,6 +70,7 @@ namespace AzureJobScheduler.Web.Data.Migrations
 
                     b.HasIndex("NormalizedName")
                         .IsUnique()
+                        .HasDatabaseName("IX_Jobs_NormalizedName")
                         .HasFilter("\"IsDeleted\" = FALSE");
 
                     b.ToTable("Jobs", (string)null);
@@ -92,7 +97,8 @@ namespace AzureJobScheduler.Web.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("JobId", "ScheduleVersion", "ScheduledForUtc")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_JobExecutions_JobId_ScheduleVersion_ScheduledForUtc");
 
                     b.ToTable("JobExecutions", (string)null);
                 });

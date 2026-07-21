@@ -45,6 +45,10 @@ public sealed class EditModel(IJobService jobService) : PageModel
         {
             ModelState.AddJobValidationErrors(exception);
         }
+        catch (JobConcurrencyException exception)
+        {
+            ModelState.AddModelError(string.Empty, exception.Message);
+        }
 
         return Page();
     }

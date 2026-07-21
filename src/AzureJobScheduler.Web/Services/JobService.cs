@@ -31,7 +31,7 @@ public sealed class JobService(
         var validatedInput = Validate(input);
         await EnsureUniqueNameAsync(validatedInput.NormalizedName, null, cancellationToken);
 
-        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var now = UtcTimestamp.From(timeProvider.GetUtcNow());
         var job = new Job
         {
             Id = Guid.NewGuid(),
@@ -63,7 +63,7 @@ public sealed class JobService(
 
         await EnsureUniqueNameAsync(validatedInput.NormalizedName, id, cancellationToken);
         var oldTriggerId = job.ScheduledTriggerId;
-        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var now = UtcTimestamp.From(timeProvider.GetUtcNow());
         job.Name = validatedInput.Name;
         job.NormalizedName = validatedInput.NormalizedName;
         job.IntervalMinutes = validatedInput.IntervalMinutes;
@@ -89,13 +89,20 @@ public sealed class JobService(
         }
 
         var oldTriggerId = job.ScheduledTriggerId;
-        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var now = UtcTimestamp.From(timeProvider.GetUtcNow());
         job.IsDeleted = true;
         job.ScheduleVersion++;
         job.ScheduledTriggerId = null;
         job.UpdatedAtUtc = now;
         job.DeletedAtUtc = now;
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new JobConcurrencyException(id, exception);
+        }
         await schedulingService.CancelScheduledTriggerAsync(oldTriggerId, cancellationToken);
         return true;
     }
@@ -158,7 +165,11 @@ public sealed class JobService(
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (exception.InnerException?.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) == true)
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new JobConcurrencyException(exception);
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueConstraintViolation(SchedulerDbContext.ActiveJobNameIndex))
         {
             throw new DuplicateJobNameException(name);
         }

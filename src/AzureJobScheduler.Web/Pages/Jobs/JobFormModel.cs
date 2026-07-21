@@ -6,13 +6,13 @@ namespace AzureJobScheduler.Web.Pages.Jobs;
 public sealed class JobFormModel
 {
     [Required]
-    [StringLength(100)]
+    [StringLength(JobConstraints.MaximumNameLength)]
     [Display(Name = "Job name")]
     public string Name { get; set; } = string.Empty;
 
-    [Range(1, 525_600)]
+    [Range(JobConstraints.MinimumIntervalMinutes, JobConstraints.MaximumIntervalMinutes)]
     [Display(Name = "Execute every (minutes)")]
-    public int IntervalMinutes { get; set; } = 1;
+    public int IntervalMinutes { get; set; } = JobConstraints.MinimumIntervalMinutes;
 
     public JobInput ToInput() => new(Name, IntervalMinutes);
 }

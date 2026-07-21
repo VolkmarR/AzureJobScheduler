@@ -48,7 +48,11 @@ public sealed class JobSchedulingService(
 
             await CancelScheduledMessageAsync(sequenceNumber, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
         {
             job.ScheduledMessageSequenceNumber = null;
             logger.LogWarning(exception, "Could not schedule job {JobId}; recovery will retry it.", jobId);
@@ -70,7 +74,11 @@ public sealed class JobSchedulingService(
         {
             await messageScheduler.CancelAsync(sequenceNumber.Value, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
         {
             logger.LogWarning(exception, "Could not cancel scheduled Service Bus message {SequenceNumber}.", sequenceNumber);
         }

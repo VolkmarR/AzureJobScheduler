@@ -12,14 +12,26 @@ public sealed class EditModel(IJobService jobService) : PageModel
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
         var job = await jobService.GetJobAsync(id, cancellationToken);
-        if (job is null) return NotFound();
-        Input = new JobFormModel { Name = job.Name, IntervalMinutes = job.IntervalMinutes };
+        if (job is null)
+        {
+            return NotFound();
+        }
+
+        Input = new JobFormModel
+        {
+            Name = job.Name,
+            IntervalMinutes = job.IntervalMinutes
+        };
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid) return Page();
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
         try
         {
             var job = await jobService.UpdateJobAsync(id, Input.ToInput(), cancellationToken);
@@ -31,10 +43,9 @@ public sealed class EditModel(IJobService jobService) : PageModel
         }
         catch (JobValidationException exception)
         {
-            foreach (var (key, messages) in exception.Errors)
-            foreach (var message in messages)
-                ModelState.AddModelError(key == "name" ? "Input.Name" : "Input.IntervalMinutes", message);
+            ModelState.AddJobValidationErrors(exception);
         }
+
         return Page();
     }
 }

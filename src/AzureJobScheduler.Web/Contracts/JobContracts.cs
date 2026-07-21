@@ -1,5 +1,12 @@
 namespace AzureJobScheduler.Web.Contracts;
 
+public static class JobConstraints
+{
+    public const int MaximumNameLength = 100;
+    public const int MinimumIntervalMinutes = 1;
+    public const int MaximumIntervalMinutes = 525_600;
+}
+
 public sealed record JobInput(string? Name, int IntervalMinutes);
 
 public sealed record JobDto(

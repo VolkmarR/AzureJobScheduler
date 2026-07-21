@@ -11,7 +11,11 @@ public sealed class CreateModel(IJobService jobService) : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid) return Page();
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
         try
         {
             await jobService.CreateJobAsync(Input.ToInput(), cancellationToken);
@@ -23,15 +27,9 @@ public sealed class CreateModel(IJobService jobService) : PageModel
         }
         catch (JobValidationException exception)
         {
-            AddErrors(exception);
+            ModelState.AddJobValidationErrors(exception);
         }
-        return Page();
-    }
 
-    private void AddErrors(JobValidationException exception)
-    {
-        foreach (var (key, messages) in exception.Errors)
-        foreach (var message in messages)
-            ModelState.AddModelError(key == "name" ? "Input.Name" : "Input.IntervalMinutes", message);
+        return Page();
     }
 }

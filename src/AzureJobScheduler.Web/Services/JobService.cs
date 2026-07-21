@@ -28,31 +28,31 @@ public sealed class JobService(
 
     public async Task<JobDto> CreateJobAsync(JobInput input, CancellationToken cancellationToken = default)
     {
-        var (name, normalizedName) = Validate(input);
-        await EnsureUniqueNameAsync(normalizedName, null, cancellationToken);
+        var validatedInput = Validate(input);
+        await EnsureUniqueNameAsync(validatedInput.NormalizedName, null, cancellationToken);
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var job = new Job
         {
             Id = Guid.NewGuid(),
-            Name = name,
-            NormalizedName = normalizedName,
-            IntervalMinutes = input.IntervalMinutes,
+            Name = validatedInput.Name,
+            NormalizedName = validatedInput.NormalizedName,
+            IntervalMinutes = validatedInput.IntervalMinutes,
             ScheduleVersion = 1,
-            NextRunAtUtc = now.AddMinutes(input.IntervalMinutes),
+            NextRunAtUtc = now.AddMinutes(validatedInput.IntervalMinutes),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
 
         dbContext.Jobs.Add(job);
-        await SaveAsync(name, cancellationToken);
+        await SaveAsync(validatedInput.Name, cancellationToken);
         await schedulingService.ScheduleJobAsync(job.Id, cancellationToken: cancellationToken);
         return ToDto(job);
     }
 
     public async Task<JobDto?> UpdateJobAsync(Guid id, JobInput input, CancellationToken cancellationToken = default)
     {
-        var (name, normalizedName) = Validate(input);
+        var validatedInput = Validate(input);
         var job = await dbContext.Jobs.SingleOrDefaultAsync(
             job => job.Id == id && !job.IsDeleted,
             cancellationToken);
@@ -61,18 +61,18 @@ public sealed class JobService(
             return null;
         }
 
-        await EnsureUniqueNameAsync(normalizedName, id, cancellationToken);
+        await EnsureUniqueNameAsync(validatedInput.NormalizedName, id, cancellationToken);
         var oldSequenceNumber = job.ScheduledMessageSequenceNumber;
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        job.Name = name;
-        job.NormalizedName = normalizedName;
-        job.IntervalMinutes = input.IntervalMinutes;
+        job.Name = validatedInput.Name;
+        job.NormalizedName = validatedInput.NormalizedName;
+        job.IntervalMinutes = validatedInput.IntervalMinutes;
         job.ScheduleVersion++;
-        job.NextRunAtUtc = now.AddMinutes(input.IntervalMinutes);
+        job.NextRunAtUtc = now.AddMinutes(validatedInput.IntervalMinutes);
         job.ScheduledMessageSequenceNumber = null;
         job.UpdatedAtUtc = now;
 
-        await SaveAsync(name, cancellationToken);
+        await SaveAsync(validatedInput.Name, cancellationToken);
         await schedulingService.CancelScheduledMessageAsync(oldSequenceNumber, cancellationToken);
         await schedulingService.ScheduleJobAsync(job.Id, cancellationToken: cancellationToken);
         return ToDto(job);
@@ -114,7 +114,7 @@ public sealed class JobService(
                 execution.ExecutedAtUtc - execution.ScheduledForUtc))
             .ToListAsync(cancellationToken);
 
-    private static (string Name, string NormalizedName) Validate(JobInput input)
+    private static ValidatedJobInput Validate(JobInput input)
     {
         var errors = new Dictionary<string, string[]>();
         var name = input.Name?.Trim() ?? string.Empty;
@@ -122,12 +122,14 @@ public sealed class JobService(
         {
             errors["name"] = ["Name is required."];
         }
-        else if (name.Length > 100)
+        else if (name.Length > JobConstraints.MaximumNameLength)
         {
             errors["name"] = ["Name must not exceed 100 characters."];
         }
 
-        if (input.IntervalMinutes is < 1 or > 525_600)
+        if (input.IntervalMinutes is
+            < JobConstraints.MinimumIntervalMinutes or
+            > JobConstraints.MaximumIntervalMinutes)
         {
             errors["intervalMinutes"] = ["Interval must be between 1 and 525600 minutes."];
         }
@@ -137,7 +139,7 @@ public sealed class JobService(
             throw new JobValidationException(errors);
         }
 
-        return (name, name.ToUpperInvariant());
+        return new ValidatedJobInput(name, name.ToUpperInvariant(), input.IntervalMinutes);
     }
 
     private async Task EnsureUniqueNameAsync(string normalizedName, Guid? excludedId, CancellationToken cancellationToken)
@@ -168,4 +170,9 @@ public sealed class JobService(
         job.IntervalMinutes,
         job.NextRunAtUtc,
         job.ScheduledMessageSequenceNumber is null);
+
+    private sealed record ValidatedJobInput(
+        string Name,
+        string NormalizedName,
+        int IntervalMinutes);
 }

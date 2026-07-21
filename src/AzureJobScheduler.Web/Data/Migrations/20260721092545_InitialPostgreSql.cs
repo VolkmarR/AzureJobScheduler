@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace AzureJobScheduler.Web.Data.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialCreate : Migration
+    public partial class InitialPostgreSql : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -15,17 +15,17 @@ namespace AzureJobScheduler.Web.Data.Migrations
                 name: "Jobs",
                 columns: table => new
                 {
-                    Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                    Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    NormalizedName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    IntervalMinutes = table.Column<int>(type: "INTEGER", nullable: false),
-                    ScheduleVersion = table.Column<int>(type: "INTEGER", nullable: false),
-                    NextRunAtUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    ScheduledMessageSequenceNumber = table.Column<long>(type: "INTEGER", nullable: true),
-                    IsDeleted = table.Column<bool>(type: "INTEGER", nullable: false),
-                    CreatedAtUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    UpdatedAtUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    DeletedAtUtc = table.Column<DateTime>(type: "TEXT", nullable: true)
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    NormalizedName = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    IntervalMinutes = table.Column<int>(type: "integer", nullable: false),
+                    ScheduleVersion = table.Column<int>(type: "integer", nullable: false),
+                    NextRunAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ScheduledTriggerId = table.Column<string>(type: "text", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -36,11 +36,11 @@ namespace AzureJobScheduler.Web.Data.Migrations
                 name: "JobExecutions",
                 columns: table => new
                 {
-                    Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                    JobId = table.Column<Guid>(type: "TEXT", nullable: false),
-                    ScheduleVersion = table.Column<int>(type: "INTEGER", nullable: false),
-                    ScheduledForUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    ExecutedAtUtc = table.Column<DateTime>(type: "TEXT", nullable: false)
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    JobId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ScheduleVersion = table.Column<int>(type: "integer", nullable: false),
+                    ScheduledForUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ExecutedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -64,7 +64,7 @@ namespace AzureJobScheduler.Web.Data.Migrations
                 table: "Jobs",
                 column: "NormalizedName",
                 unique: true,
-                filter: "\"IsDeleted\" = 0");
+                filter: "\"IsDeleted\" = FALSE");
         }
 
         /// <inheritdoc />

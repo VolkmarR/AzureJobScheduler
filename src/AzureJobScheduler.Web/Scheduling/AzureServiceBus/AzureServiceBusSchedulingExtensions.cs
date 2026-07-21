@@ -33,7 +33,10 @@ internal static class AzureServiceBusSchedulingExtensions
             }));
         services.AddSingleton(serviceProvider =>
             serviceProvider.GetRequiredService<ServiceBusClient>().CreateSender(options.QueueName));
+        services.AddSingleton<IAzureServiceBusProcessorFactory, AzureServiceBusProcessorFactory>();
         services.AddSingleton<IJobTriggerScheduler, AzureServiceBusJobTriggerScheduler>();
+        services.Configure<HostOptions>(options =>
+            options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.StopHost);
         services.AddHostedService<AzureServiceBusJobProcessor>();
         return services;
     }

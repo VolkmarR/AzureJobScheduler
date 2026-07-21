@@ -8,7 +8,10 @@ internal sealed class TestJobTriggerScheduler : IJobTriggerScheduler
     public List<(JobTrigger Trigger, DateTime EnqueueAtUtc)> Scheduled { get; } = [];
     public List<string> Cancelled { get; } = [];
     public bool FailScheduling { get; set; }
+    public bool RequiresStartupRescheduling { get; set; }
     public Func<JobTrigger, DateTime, CancellationToken, Task>? BeforeReturn { get; set; }
+
+    public bool OwnsTrigger(string triggerId) => triggerId.StartsWith("test:", StringComparison.Ordinal);
 
     public async Task<string> ScheduleAsync(
         JobTrigger trigger,

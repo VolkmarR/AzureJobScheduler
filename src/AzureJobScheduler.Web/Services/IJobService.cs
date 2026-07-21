@@ -9,5 +9,8 @@ public interface IJobService
     Task<JobDto> CreateJobAsync(JobInput input, CancellationToken cancellationToken = default);
     Task<JobDto?> UpdateJobAsync(Guid id, JobInput input, CancellationToken cancellationToken = default);
     Task<bool> DeleteJobAsync(Guid id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<JobExecutionDto>> ListExecutionsAsync(CancellationToken cancellationToken = default);
+    Task<JobExecutionPage> ListExecutionsAsync(
+        int page = 1,
+        int pageSize = ExecutionPaging.DefaultPageSize,
+        CancellationToken cancellationToken = default);
 }

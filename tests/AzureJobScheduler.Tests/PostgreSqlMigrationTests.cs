@@ -20,6 +20,7 @@ public sealed class PostgreSqlMigrationTests
         Assert.Contains("uuid", script);
         Assert.Contains("timestamp with time zone", script);
         Assert.Contains("ConcurrencyVersion", script);
+        Assert.Contains(SchedulerDbContext.JobExecutionHistoryIndex, script);
         Assert.Contains("WHERE \"IsDeleted\" = FALSE", script);
         Assert.DoesNotContain("ScheduledMessageSequenceNumber", script);
     }

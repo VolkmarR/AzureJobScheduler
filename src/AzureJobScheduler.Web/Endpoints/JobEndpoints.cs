@@ -74,8 +74,22 @@ public static class JobEndpoints
             }
         });
 
-        api.MapGet("/job-executions", async (IJobService jobs, CancellationToken cancellationToken) =>
-            Results.Ok(await jobs.ListExecutionsAsync(cancellationToken)));
+        api.MapGet("/job-executions", async (
+            int? page,
+            int? pageSize,
+            IJobService jobs,
+            CancellationToken cancellationToken) =>
+        {
+            var requestedPage = page ?? 1;
+            var requestedPageSize = pageSize ?? ExecutionPaging.DefaultPageSize;
+            var errors = ValidateExecutionPage(requestedPage, requestedPageSize);
+            return errors.Count > 0
+                ? Results.ValidationProblem(errors)
+                : Results.Ok(await jobs.ListExecutionsAsync(
+                    requestedPage,
+                    requestedPageSize,
+                    cancellationToken));
+        });
 
         return endpoints;
     }
@@ -85,4 +99,20 @@ public static class JobEndpoints
         title: title,
         detail: detail,
         type: "https://httpstatuses.com/409");
+
+    private static Dictionary<string, string[]> ValidateExecutionPage(int page, int pageSize)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (page < 1)
+        {
+            errors["page"] = ["Page must be at least 1."];
+        }
+
+        if (pageSize is < 1 or > ExecutionPaging.MaximumPageSize)
+        {
+            errors["pageSize"] = [$"Page size must be between 1 and {ExecutionPaging.MaximumPageSize}."];
+        }
+
+        return errors;
+    }
 }

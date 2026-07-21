@@ -64,6 +64,22 @@ public sealed class JobApiTests : IClassFixture<JobApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal("application/problem+json", duplicate.Content.Headers.ContentType?.MediaType);
     }
+
+    [Fact]
+    public async Task Execution_history_endpoint_is_paginated_and_validated()
+    {
+        var response = await client.GetAsync("/api/job-executions?page=1&pageSize=1");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var page = await response.Content.ReadFromJsonAsync<JobExecutionPage>();
+        Assert.NotNull(page);
+        Assert.Equal(1, page.Page);
+        Assert.Equal(1, page.PageSize);
+        Assert.True(page.Items.Count <= 1);
+
+        var invalid = await client.GetAsync("/api/job-executions?page=0&pageSize=201");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("application/problem+json", invalid.Content.Headers.ContentType?.MediaType);
+    }
 }
 
 public sealed class JobApiFactory : WebApplicationFactory<Program>
